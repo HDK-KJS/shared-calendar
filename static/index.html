@@ -35,6 +35,12 @@ button{cursor:pointer;border:0}button:disabled{opacity:.3}
 .ev{display:flex;align-items:center;gap:12px;border-radius:20px;padding:14px 16px;min-height:64px;background:var(--t);cursor:pointer}.ev .ld{width:10px;height:10px;border-radius:50%;flex:none}
 .et{flex:1;min-width:0}.et b{display:block;font-size:15px}.et small{font-size:12px;opacity:.75}.tg{font:600 11px Inter,system-ui;opacity:.75}
 .gl{font:600 12px Inter,system-ui;color:var(--mute);margin:4px 0 -2px}.tr{display:flex;gap:10px;align-items:stretch}.tt{width:60px;flex:none;font:600 12px Inter,system-ui;color:var(--mute);padding-top:22px}.tr .ev{flex:1;min-width:0}
+.bx{background:var(--card);border-radius:20px;padding:14px}.bx summary{font-weight:700;cursor:pointer}.bx h3{margin:0 0 6px;font-size:15px}
+.bt2{width:100%;border-collapse:collapse;font-size:13px}.bt2 td,.bt2 th{padding:6px 0;text-align:right;border-bottom:1px solid var(--line)}.bt2 td:first-child,.bt2 th:first-child{text-align:left;color:var(--mute);font-weight:500}.bt2 th{font-size:11px;color:var(--mute);font-weight:600}.bt2 tr.b td{font-weight:700;color:var(--ink)}
+.rw{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}.rw label{flex:1;margin:0;font:13px Inter,system-ui;color:var(--ink)}.rw input{width:110px;text-align:right;font-size:16px;min-height:40px;padding:6px 10px}.rw input[type=checkbox]{width:24px;min-height:24px}
+.rw2{display:flex;align-items:center;gap:6px;padding:5px 0;border-bottom:1px solid var(--line)}.rw2 label{flex:1;margin:0;font:13px Inter,system-ui;color:var(--ink);min-width:0}.rw2 input[inputmode]{width:84px;text-align:right;font-size:16px;min-height:40px;padding:6px 8px}.rw2 span{width:84px;text-align:right}.rw2 input[type=checkbox]{width:24px;min-height:24px}.hd2 span{font:600 11px Inter,system-ui;color:var(--mute)}
+.bsum{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding:2px 0 6px}.bsum div{display:flex;justify-content:space-between;gap:6px;background:var(--card);border-radius:14px;padding:10px 12px;font:12px Inter,system-ui;color:var(--mute);box-shadow:0 2px 8px rgba(0,0,0,.08)}.bsum b{color:var(--ink);font-size:13px}
+.bnote{font-size:12px;color:var(--mute)}.brow{display:flex;gap:8px}.brow .bt{flex:1}
 .stack{display:flex;flex-direction:column;gap:10px}.em{color:var(--mute);margin:4px 0;font-size:14px}
 .wr{display:flex;gap:12px;background:var(--card);border-radius:20px;padding:10px}.wr.tn{box-shadow:inset 0 0 0 2px var(--acc)}.wl{width:48px;flex:none;text-align:center;font:600 12px Inter,system-ui;color:var(--mute)}.wl span{display:block;font-size:20px;color:var(--ink)}.wl small{display:block;color:var(--hol);font-size:9px;line-height:1.1}.wc{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;justify-content:center}.wc .ev{min-height:48px;padding:8px 12px;border-radius:14px}
 @keyframes inr{from{opacity:.2;transform:translateX(28px)}to{opacity:1;transform:none}}@keyframes inl{from{opacity:.2;transform:translateX(-28px)}to{opacity:1;transform:none}}
@@ -51,7 +57,7 @@ label{display:block;font:500 12px Inter,system-ui;color:var(--mute);margin-top:1
 @media(max-width:700px){dialog{margin:auto 0 0;width:100%;max-width:100%;border-radius:22px 22px 0 0;padding-bottom:calc(18px + env(safe-area-inset-bottom,0px))}}
 </style></head><body><main>
 <div class="hd"><div class="mo" id="ttl"></div><button class="tdy" id="today">Today</button><button class="rb" id="prev" aria-label="Previous">‹</button><button class="rb" id="next" aria-label="Next">›</button></div>
-<div class="sg"><button data-v="month" class="on">Month</button><button data-v="week">Week</button><button data-v="day">Day</button><button data-v="list">List</button></div>
+<div class="sg"><button data-v="month" class="on">Month</button><button data-v="week">Week</button><button data-v="day">Day</button><button data-v="list">List</button><button data-v="budget">Budget</button></div>
 <div id="view"></div>
 <div class="note" id="status"></div>
 <div id="tip"></div>
@@ -94,7 +100,7 @@ async function api(method,url,body){
   const j=await r.json().catch(()=>({}));
   if(!r.ok)throw new Error(j.error||"Something went wrong");
   return j}
-async function load(){try{events=await api("GET","/api/events");render();$("status").textContent=""}catch(e){if(e)$("status").textContent="Couldn’t load: "+e.message}}
+async function load(){try{events=await api("GET","/api/events");if(view!=="budget")render();$("status").textContent=""}catch(e){if(e)$("status").textContent="Couldn’t load: "+e.message}}
 const tm=t=>{const[h,m]=t.split(":");return new Date(2000,0,1,+h,+m).toLocaleTimeString("en-AU",{hour:"numeric",minute:"2-digit"})};
 const evs=s=>events.filter(e=>e.date<=s&&s<=(e.end_date||e.date)).sort((a,b)=>(a.time||"").localeCompare(b.time||"")||a.id-b.id);
 const range=e=>fmt(e.date)+(e.end_date?" – "+fmt(e.end_date):"");
@@ -139,13 +145,15 @@ function render(){
     const ad=l.filter(e=>!tOf(e)),td=l.filter(e=>tOf(e)).sort((x,y)=>x.time.localeCompare(y.time)||x.id-y.id);
     h=head(dayD.toLocaleDateString("en-AU",{weekday:"long",day:"numeric",month:"long"}),(HOL[s]?HOL[s]+" · ":"")+count(l.length),s);
     h+='<div class="stack">'+(HOL[s]?`<div class="ev" style="background:var(--seg);cursor:default"><i class="ld" style="background:var(--hol)"></i><div class="et"><b>${HOL[s]}</b><small>Victorian public holiday</small></div></div>`:"")+(ad.length?'<div class="gl">All day</div>'+ad.map(e=>card(e,1)).join(""):"")+td.map(e=>`<div class="tr"><div class="tt">${tm(e.time)}</div>${card(e,1)}</div>`).join("")+(!l.length&&!HOL[s]?'<p class="em">Nothing on this day. Tap + to add something.</p>':"")+"</div>";
+  }else if(view==="budget"){
+    $("ttl").textContent="Budget";a=b=cur;h=budgetHTML();
   }else{
     $("ttl").textContent="Coming up";
     const l=events.filter(e=>(e.end_date||e.date)>=todayIso&&e.date<=MAX).sort((x,y)=>x.date.localeCompare(y.date)||(x.time||"").localeCompare(y.time||"")||x.id-y.id);
     h=head("Upcoming",count(l.length),todayIso)+'<div class="stack">'+l.map(e=>card(e)).join("")+"</div>";
   }
-  $("view").innerHTML=h;$("view").className=anim;anim="";
-  $("prev").disabled=view==="list"||iso(a)<=MIN;$("next").disabled=view==="list"||iso(b)>=MAX;
+  $("view").innerHTML=h;$("view").className=anim;anim="";if(view==="budget")bindBudget();
+  $("prev").disabled=view==="list"||view==="budget"||iso(a)<=MIN;$("next").disabled=view==="list"||view==="budget"||iso(b)>=MAX;
 }
 function nav(n){anim=n>0?"in-r":"in-l";if(view==="day"){dayD=clamp(addDays(dayD,n));render();return}cur=clamp(view==="month"?new Date(cur.getFullYear(),cur.getMonth()+n,1):addDays(cur,7*n));if(view==="month"){const t=new Date();sel=(cur.getMonth()===t.getMonth()&&cur.getFullYear()===t.getFullYear())?todayIso:iso(cur)}render()}
 $("prev").onclick=()=>nav(-1);$("next").onclick=()=>nav(1);
@@ -180,7 +188,7 @@ $("del").onclick=async()=>{if(!confirm("Delete this item?"))return;$("dlg").clos
   try{await api("DELETE","/api/events/"+editId);await load()}catch(e){if(e)$("status").textContent="Couldn’t delete: "+e.message}};
 let tx=0,ty=0;
 $("view").addEventListener("touchstart",e=>{const t=e.touches[0];tx=t.clientX;ty=t.clientY},{passive:true});
-$("view").addEventListener("touchend",e=>{if(view==="list")return;const t=e.changedTouches[0],dx=t.clientX-tx,dy=t.clientY-ty;if(Math.abs(dx)>60&&Math.abs(dx)>1.5*Math.abs(dy))nav(dx<0?1:-1)},{passive:true});
+$("view").addEventListener("touchend",e=>{if(view==="list"||view==="budget")return;const t=e.changedTouches[0],dx=t.clientX-tx,dy=t.clientY-ty;if(Math.abs(dx)>60&&Math.abs(dx)>1.5*Math.abs(dy))nav(dx<0?1:-1)},{passive:true});
 const tip=$("tip");
 function tipHTML(e){return `<b>${esc(e.title)}</b><br>${e.time?tm(e.time)+" · ":""}${range(e)}<br>${esc(e.cat)}${NAMES.includes(e.created_by)?" · "+e.created_by:""}${e.notes?`<div style="margin-top:4px;white-space:pre-wrap">${esc(e.notes)}</div>`:""}`}
 function place(x,y){const w=tip.offsetWidth,h=tip.offsetHeight;let l=x+14,t=y+16;if(l+w>innerWidth-8)l=x-w-14;if(t+h>innerHeight-8)t=y-h-14;tip.style.left=Math.max(8,l)+"px";tip.style.top=Math.max(8,t)+"px"}
@@ -191,5 +199,60 @@ if(matchMedia("(hover:hover)").matches){
   $("view").addEventListener("mouseleave",()=>tip.style.display="none");
 }
 setInterval(()=>{if(!$("dlg").open&&!$("pv").open&&!document.hidden)load()},20000);
+
+// ---------- Budget tab (numbers stay in this browser only) ----------
+const BK="bud1";
+const ROWS={inc:[["salary","Base salary, per year"],["lunch","Lunch allowance, per month"],["parents","Parents savings acc, per month"],["other","Other / interest, per month"],["ks","KiwiSaver, % of gross"]],
+ess:[["mort","Mortgage payments"],["cc","Credit card payments"],["loan","Loan payments"],["extra","Extra payment on debt"],["ins","Insurance"],["rent","Rent / country charges"],["rates","Rates / levies"],["phone","Phone / internet"],["util","Utilities (gas, electricity, water)"],["tax","Other taxes"]],
+disc:[["upd","Home upgrades (spend directly)"],["updr","Home upgrades (reserve for later)"],["lens","Contact lenses"],["cloth","Clothes / shoes"],["home","Homewares"],["appl","Appliances & hardware"],["ent","Entertaining"],["alcfood","Alcohol / food (old combined line)"],["alc","Alcohol"],["groc","Groceries"],["take","Takeaways / restaurants"],["med","Medical / healthcare"],["school","School fees"],["veh","Vehicle expenses"],["trav","Travel"],["coll","Collections: general / special"],["collw","Collections: wedding (generally $100 each)"],["hair","Haircuts"],["meal","Meal gifts"],["pres","Presents"],["oth","Other"]],
+sav:[["ret","Retirement"],["rainy","Rainy day fund"],["travf","Overseas travel savings fund"],["kids","Kids savings"]]};
+const GT={inc:"Income before tax",ess:"Essentials, per month",disc:"Discretionary, per month",sav:"Savings, per month"};
+const blank=()=>{const o={sl:false};ROWS.inc.forEach(([k])=>o[k]=0);["ess","disc","sav"].forEach(g=>{o[g]={};ROWS[g].forEach(([k])=>o[g][k]=0)});return o};
+const dfl=()=>({sc:{cur:blank(),fut:blank()},st:{kpi:40,left:0,acc:1.75,accmax:156641,slr:12,slt:24128,bands:[[15600,10.5],[53500,17.5],[78100,30],[180000,33],[null,39]]}});
+const merge=(d,s)=>{for(const k in d){if(s&&typeof s==="object"&&k in s){if(d[k]&&typeof d[k]==="object"&&!Array.isArray(d[k]))d[k]=merge(d[k],s[k]);else d[k]=s[k]}}return d};
+let B=dfl(),bsc="cur";
+try{const j=JSON.parse(localStorage.getItem(BK)||"null");if(j)B=merge(dfl(),j)}catch(_){}
+const bsave=()=>{try{localStorage.setItem(BK,JSON.stringify(B))}catch(_){}};
+const n0=n=>(n<0?"−":"")+Math.abs(Math.round(n)).toLocaleString("en-NZ");
+const pget=p=>p.split(".").reduce((o,k)=>o[k],B);
+const pset=(p,v)=>{const a=p.split("."),l=a.pop();a.reduce((o,k)=>o[k],B)[l]=v};
+function taxOn(y,st){let t=0,prev=0;for(const[lim,r]of st.bands){const top=lim==null?Infinity:lim;if(y>prev)t+=(Math.min(y,top)-prev)*r/100;prev=top;if(y<=top)break}return t}
+function calc(s,st,sal){
+  const sum=o=>Object.values(o).reduce((a,b)=>a+b,0);
+  const inc=(sal==null?s.salary:sal)/12+s.lunch+s.parents+s.other,y=inc*12;
+  const paye=taxOn(y,st)/12,acc=Math.min(y,st.accmax)*st.acc/100/12,sl=s.sl?Math.max(0,y-st.slt)*st.slr/100/12:0,ks=y*s.ks/100/12;
+  const take=inc-paye-acc-sl-ks,ess=sum(s.ess),dis=sum(s.disc),sav=sum(s.sav),left=take-ess-dis-sav;
+  const loans=s.ess.mort+s.ess.cc+s.ess.loan+s.ess.extra,kp=loans+left,share=take>0?kp/take*100:0;
+  return{inc,paye,acc,sl,ks,take,ess,dis,spend:ess+dis,sav,left,leftY:left*12,loans,kp,share,need:Math.max(0,st.kpi/100*take-kp)}}
+function needSal(s,st){if(calc(s,st,3e6).left<st.left)return null;let lo=0,hi=3e6;for(let i=0;i<60;i++){const m=(lo+hi)/2;calc(s,st,m).left>=st.left?hi=m:lo=m}return hi}
+function resHTML(){
+  const R=[calc(B.sc.cur,B.st),calc(B.sc.fut,B.st)],st=B.st;
+  const tr=(l,k,b,f)=>`<tr${b?' class="b"':""}><td>${l}</td><td>${(f||n0)(R[0][k])}</td><td>${(f||n0)(R[1][k])}</td></tr>`;
+  const head='<tr><th></th><th>Current (single)</th><th>Future (household)</th></tr>';
+  const pc=x=>x.toFixed(1)+"%",stat=r=>r.share>=st.kpi?"Meets":"Below by "+Math.round(st.kpi-r.share)+" points";
+  const N=[needSal(B.sc.cur,st),needSal(B.sc.fut,st)],ns=x=>x==null?"n/a":"about "+n0(Math.round(x/100)*100);
+  const gap=(i)=>N[i]==null?"n/a":n0(Math.round(N[i]/100)*100-B.sc[["cur","fut"][i]].salary);
+  return `<div class="bx"><h3>Results, per month</h3><table class="bt2">${head}${tr("Income before tax","inc")}${tr("PAYE","paye")}${tr("ACC earners’ levy","acc")}${R[0].sl||R[1].sl?tr("Student loan","sl"):""}${tr("KiwiSaver from pay","ks")}${tr("Take-home pay","take",1)}${tr("Essentials","ess")}${tr("Discretionary","dis")}${tr("Savings","sav")}${tr("Left over","left",1)}${tr("Left over, per year","leftY")}</table></div>
+  <div class="bx"><h3>KPI: loan payments + surplus as a share of take-home</h3><table class="bt2">${head}${tr("Loan payments","loans")}${tr("Surplus","left")}${tr("Loan payments + surplus","kp")}${tr("Share of take-home","share",1,pc)}<tr><td>KPI (${st.kpi}%)</td><td>${stat(R[0])}</td><td>${stat(R[1])}</td></tr>${tr("Still needed to reach "+st.kpi+"%","need")}</table></div>
+  <div class="bx"><h3>Salary needed (left over of ${n0(st.left)})</h3><table class="bt2">${head}<tr><td>Salary needed, per year</td><td>${ns(N[0])}</td><td>${ns(N[1])}</td></tr><tr><td>Salary entered, per year</td><td>${n0(B.sc.cur.salary)}</td><td>${n0(B.sc.fut.salary)}</td></tr><tr class="b"><td>Gap (needed − entered)</td><td>${gap(0)}</td><td>${gap(1)}</td></tr></table></div>`}
+const rowH=(p,l)=>`<div class="rw"><label>${l}</label><input inputmode="decimal" data-p="${p}" value="${pget(p)||""}" placeholder="0"></div>`;
+function sumHTML(){const a=calc(B.sc.cur,B.st),b=calc(B.sc.fut,B.st),c=x=>`<b${x<0?' style="color:var(--hol)"':""}>${n0(x)}</b>`;return `<div><span>Left over / month</span><span>Current ${c(a.left)}</span><span>Future ${c(b.left)}</span></div>`}
+function budgetHTML(){
+  const st=B.st;
+  const two=(g,k,l)=>{const pc=g==="inc"?`sc.cur.${k}`:`sc.cur.${g}.${k}`,pf=pc.replace("sc.cur","sc.fut");return `<div class="rw2"><label>${l}</label><input inputmode="decimal" data-p="${pc}" value="${pget(pc)||""}" placeholder="0"><input inputmode="decimal" data-p="${pf}" value="${pget(pf)||""}" placeholder="0"></div>`};
+  const sec=(g,open)=>`<details class="bx"${open?" open":""}><summary>${GT[g]}</summary><div class="rw2 hd2"><label></label><span>Current</span><span>Future</span></div>${ROWS[g].map(([k,l])=>two(g,k,l)).join("")}${g==="inc"?`<div class="rw2"><label>Student loan repayments</label><span><input type="checkbox" data-p="sc.cur.sl"${B.sc.cur.sl?" checked":""}></span><span><input type="checkbox" data-p="sc.fut.sl"${B.sc.fut.sl?" checked":""}></span></div>`:""}</details>`;
+  const bands=[0,1,2,3].map(i=>`<div class="rw"><label>Tax band ${i+1}: up to, then rate %</label><input inputmode="decimal" data-p="st.bands.${i}.0" value="${st.bands[i][0]}"><input style="width:70px" inputmode="decimal" data-p="st.bands.${i}.1" value="${st.bands[i][1]}"></div>`).join("")+`<div class="rw"><label>Over ${n0(st.bands[3][0])}: rate %</label><input style="width:70px" inputmode="decimal" data-p="st.bands.4.1" value="${st.bands[4][1]}"></div>`;
+  return `<div class="bsum" id="bsum">${sumHTML()}</div>
+  ${sec("inc",1)}${sec("ess")}${sec("disc")}${sec("sav")}
+  <div id="bres" style="display:flex;flex-direction:column;gap:14px">${resHTML()}</div>
+  <details class="bx"><summary>Settings</summary>${rowH("st.kpi","KPI: loan payments + surplus, % of take-home")}${rowH("st.left","Money you want left over each month")}${rowH("st.acc","ACC earners’ levy rate, %")}${rowH("st.accmax","ACC maximum earnings, per year")}${rowH("st.slr","Student loan rate, %")}${rowH("st.slt","Student loan threshold, per year")}${bands}</details>
+  <div class="brow"><button class="bt" id="bcopy">Copy my numbers</button><button class="bt" id="bpaste">Paste numbers</button><button class="bt" id="breset">Reset</button></div>
+  <p class="bnote">Tap any number to change it. Estimate only, not tax advice. Your numbers are saved on this device only. They are not stored on the website.</p>`}
+function bindBudget(){
+  $("view").querySelectorAll("[data-p]").forEach(el=>el.oninput=()=>{pset(el.dataset.p,el.type==="checkbox"?el.checked:(parseFloat(String(el.value).replace(/,/g,""))||0));bsave();$("bres").innerHTML=resHTML();$("bsum").innerHTML=sumHTML()});
+  $("bcopy").onclick=async()=>{const t=JSON.stringify(B);try{await navigator.clipboard.writeText(t);alert("Copied. Paste it somewhere safe, or into the other device.")}catch(_){prompt("Copy this text:",t)}};
+  $("bpaste").onclick=()=>{const t=prompt("Paste your saved numbers here:");if(!t)return;try{B=merge(dfl(),JSON.parse(t));bsave();render()}catch(_){alert("That didn’t look right. Nothing was changed.")}};
+  $("breset").onclick=()=>{if(confirm("Clear all budget numbers on this device?")){B=dfl();bsave();render()}};
+}
 render();load();
 </script></body></html>
