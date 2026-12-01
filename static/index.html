@@ -225,6 +225,7 @@ async function bsync(first){
     else if(first&&hadLocal)bpush();
   }catch(_){}}
 const n0=n=>(n<0?"−":"")+Math.abs(Math.round(n)).toLocaleString("en-NZ");
+const fin=v=>v?Number(v).toLocaleString("en-NZ",{maximumFractionDigits:2}):"";
 const pget=p=>p.split(".").reduce((o,k)=>o[k],B);
 const pset=(p,v)=>{const a=p.split("."),l=a.pop();a.reduce((o,k)=>o[k],B)[l]=v};
 function taxOn(y,st){let t=0,prev=0;for(const[lim,r]of st.bands){const top=lim==null?Infinity:lim;if(y>prev)t+=(Math.min(y,top)-prev)*r/100;prev=top;if(y<=top)break}return t}
@@ -243,26 +244,25 @@ function resHTML(){
   const pc=x=>x.toFixed(1)+"%",stat=r=>r.share>=st.kpi?"Meets":"Below by "+Math.round(st.kpi-r.share)+" points";
   const N=[needSal(B.sc.cur,st),needSal(B.sc.fut,st)],ns=x=>x==null?"n/a":"about "+n0(Math.round(x/100)*100);
   const gap=(i)=>N[i]==null?"n/a":n0(Math.round(N[i]/100)*100-B.sc[["cur","fut"][i]].salary);
-  return `<div class="bx"><h3>Results, per month (NZD)</h3><table class="bt2">${head}${tr("Income before tax","inc")}${tr("PAYE","paye")}${tr("ACC earners’ levy","acc")}${R[0].sl||R[1].sl?tr("Student loan","sl"):""}${tr("KiwiSaver from pay","ks")}${tr("Take-home pay","take",1)}${tr("Essentials","ess")}${tr("Discretionary","dis")}${tr("Savings","sav")}${tr("Left over","left",1)}${tr("Left over, per year","leftY")}</table></div>
+  return `<div class="bx"><h3>Results, per month (NZD)</h3><table class="bt2">${head}${tr("Income before tax","inc")}${tr("PAYE","paye")}${tr("ACC earners’ levy","acc")}${tr("KiwiSaver from pay","ks")}${tr("Take-home pay","take",1)}${tr("Essentials","ess")}${tr("Discretionary","dis")}${tr("Savings","sav")}${tr("Left over","left",1)}${tr("Left over, per year","leftY")}</table></div>
   <div class="bx"><h3>KPI: loan payments + surplus as a share of take-home</h3><table class="bt2">${head}${tr("Loan payments","loans")}${tr("Surplus","left")}${tr("Loan payments + surplus","kp")}${tr("Share of take-home","share",1,pc)}<tr><td>KPI (${st.kpi}%)</td><td>${stat(R[0])}</td><td>${stat(R[1])}</td></tr>${tr("Still needed to reach "+st.kpi+"%","need")}</table></div>
   <div class="bx"><h3>Salary needed (left over of ${n0(st.left)})</h3><table class="bt2">${head}<tr><td>Salary needed, per year</td><td>${ns(N[0])}</td><td>${ns(N[1])}</td></tr><tr><td>Salary entered, per year</td><td>${n0(B.sc.cur.salary)}</td><td>${n0(B.sc.fut.salary)}</td></tr><tr class="b"><td>Gap (needed − entered)</td><td>${gap(0)}</td><td>${gap(1)}</td></tr></table></div>`}
-const rowH=(p,l)=>`<div class="rw"><label>${l}</label><input inputmode="decimal" data-p="${p}" value="${pget(p)||""}" placeholder="0"></div>`;
+const rowH=(p,l)=>`<div class="rw"><label>${l}</label><input inputmode="decimal" data-p="${p}" value="${fin(pget(p))}" placeholder="0"></div>`;
 function sumHTML(){const a=calc(B.sc.cur,B.st),b=calc(B.sc.fut,B.st),c=x=>`<b${x<0?' style="color:var(--hol)"':""}>${n0(x)}</b>`;return `<div><span>Left over / month (NZD)</span><span>Current ${c(a.left)}</span><span>Future ${c(b.left)}</span></div>`}
 function budgetHTML(){
   const st=B.st;
-  const two=(g,k,l)=>{const pc=g==="inc"?`sc.cur.${k}`:`sc.cur.${g}.${k}`,pf=pc.replace("sc.cur","sc.fut");return `<div class="rw2"><label>${l}</label><input inputmode="decimal" data-p="${pc}" value="${pget(pc)||""}" placeholder="0"><input inputmode="decimal" data-p="${pf}" value="${pget(pf)||""}" placeholder="0"></div>`};
-  const sec=(g,open)=>`<details class="bx"${open?" open":""}><summary>${GT[g]}</summary><div class="rw2 hd2"><label></label><span>Current</span><span>Future</span></div>${ROWS[g].map(([k,l])=>two(g,k,l)).join("")}${g==="inc"?`<div class="rw2"><label>Student loan repayments</label><span><input type="checkbox" data-p="sc.cur.sl"${B.sc.cur.sl?" checked":""}></span><span><input type="checkbox" data-p="sc.fut.sl"${B.sc.fut.sl?" checked":""}></span></div>`:""}</details>`;
-  const bands=[0,1,2,3].map(i=>`<div class="rw"><label>Tax band ${i+1}: up to, then rate %</label><input inputmode="decimal" data-p="st.bands.${i}.0" value="${st.bands[i][0]}"><input style="width:70px" inputmode="decimal" data-p="st.bands.${i}.1" value="${st.bands[i][1]}"></div>`).join("")+`<div class="rw"><label>Over ${n0(st.bands[3][0])}: rate %</label><input style="width:70px" inputmode="decimal" data-p="st.bands.4.1" value="${st.bands[4][1]}"></div>`;
+  const two=(g,k,l)=>{const pc=g==="inc"?`sc.cur.${k}`:`sc.cur.${g}.${k}`,pf=pc.replace("sc.cur","sc.fut");return `<div class="rw2"><label>${l}</label><input inputmode="decimal" data-p="${pc}" value="${fin(pget(pc))}" placeholder="0"><input inputmode="decimal" data-p="${pf}" value="${fin(pget(pf))}" placeholder="0"></div>`};
+  const sec=(g,open)=>`<details class="bx"${open?" open":""}><summary>${GT[g]}</summary><div class="rw2 hd2"><label></label><span>Current</span><span>Future</span></div>${ROWS[g].map(([k,l])=>two(g,k,l)).join("")}</details>`;
+  const bands=[0,1,2,3].map(i=>`<div class="rw"><label>Tax band ${i+1}: up to, then rate %</label><input inputmode="decimal" data-p="st.bands.${i}.0" value="${fin(st.bands[i][0])}"><input style="width:70px" inputmode="decimal" data-p="st.bands.${i}.1" value="${st.bands[i][1]}"></div>`).join("")+`<div class="rw"><label>Over ${n0(st.bands[3][0])}: rate %</label><input style="width:70px" inputmode="decimal" data-p="st.bands.4.1" value="${st.bands[4][1]}"></div>`;
   return `<div class="bsum" id="bsum">${sumHTML()}</div>
   ${sec("inc",1)}${sec("ess")}${sec("disc")}${sec("sav")}
   <div id="bres" style="display:flex;flex-direction:column;gap:14px">${resHTML()}</div>
-  <details class="bx"><summary>Settings</summary>${rowH("st.kpi","KPI: loan payments + surplus, % of take-home")}${rowH("st.left","Money you want left over each month")}${rowH("st.acc","ACC earners’ levy rate, %")}${rowH("st.accmax","ACC maximum earnings, per year")}${rowH("st.slr","Student loan rate, %")}${rowH("st.slt","Student loan threshold, per year")}${bands}</details>
-  <div class="brow"><button class="bt" id="bcopy">Copy my numbers</button><button class="bt" id="bpaste">Paste numbers</button><button class="bt" id="breset">Reset</button></div>
+  <details class="bx"><summary>Settings</summary>${rowH("st.kpi","KPI: loan payments + surplus, % of take-home")}${rowH("st.left","Money you want left over each month")}${rowH("st.acc","ACC earners’ levy rate, %")}${rowH("st.accmax","ACC maximum earnings, per year")}${bands}</details>
+  <div class="brow"><button class="bt" id="breset">Reset</button></div>
   <p class="bnote">Tap any number to change it. All amounts are NZD. Estimate only, not tax advice. Numbers are shared: everyone who opens this calendar sees the same numbers, and any change saves for everyone.</p>`}
 function bindBudget(){
-  $("view").querySelectorAll("[data-p]").forEach(el=>el.oninput=()=>{pset(el.dataset.p,el.type==="checkbox"?el.checked:(parseFloat(String(el.value).replace(/,/g,""))||0));bsave();$("bres").innerHTML=resHTML();$("bsum").innerHTML=sumHTML()});
-  $("bcopy").onclick=async()=>{const t=JSON.stringify(B);try{await navigator.clipboard.writeText(t);alert("Copied. Keep it somewhere safe as a backup.")}catch(_){prompt("Copy this text:",t)}};
-  $("bpaste").onclick=()=>{const t=prompt("Paste your saved numbers here:");if(!t)return;try{B=merge(dfl(),JSON.parse(t));bsave();render()}catch(_){alert("That didn’t look right. Nothing was changed.")}};
+  $("view").querySelectorAll("[data-p]").forEach(el=>{el.oninput=()=>{pset(el.dataset.p,el.type==="checkbox"?el.checked:(parseFloat(String(el.value).replace(/,/g,""))||0));bsave();$("bres").innerHTML=resHTML();$("bsum").innerHTML=sumHTML()};
+    if(el.type!=="checkbox")el.onblur=()=>{el.value=fin(pget(el.dataset.p))}});
   $("breset").onclick=()=>{if(confirm("Clear all budget numbers for everyone who uses this calendar?")){B=dfl();bsave();render()}};
 }
 render();load();bsync(true);
