@@ -247,9 +247,9 @@ def put_budget():
 def manifest():
     m = {"name": "Calendar", "short_name": "Calendar", "start_url": "/", "scope": "/",
          "display": "standalone", "background_color": "#f4eee2", "theme_color": "#f4eee2",
-         "icons": [{"src": "/assets/icon-192.png", "sizes": "192x192", "type": "image/png"},
-                   {"src": "/assets/icon-512.png", "sizes": "512x512", "type": "image/png"},
-                   {"src": "/assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}]}
+         "icons": [{"src": "/assets/icon-192.png?v=2", "sizes": "192x192", "type": "image/png"},
+                   {"src": "/assets/icon-512.png?v=2", "sizes": "512x512", "type": "image/png"},
+                   {"src": "/assets/icon-512.png?v=2", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}]}
     return Response(json.dumps(m), mimetype="application/manifest+json")
 
 
