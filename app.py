@@ -66,6 +66,11 @@ def init_db():
             WHEN color IN ('burgundy','rose','taupe','grey') THEN 'Appointment'
             WHEN color IN ('olive','green') THEN 'Holidays'
             ELSE 'Other' END""")
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS budget (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        data TEXT NOT NULL, updated_at TEXT DEFAULT '')"""
+    )
     conn.commit()
     conn.close()
 
@@ -205,6 +210,37 @@ def delete_event(eid):
     db().execute("DELETE FROM events WHERE id=?", (eid,))
     db().commit()
     return jsonify(ok=True)
+
+
+@app.get("/api/budget")
+@login_required
+def get_budget():
+    row = db().execute("SELECT data, updated_at FROM budget WHERE id = 1").fetchone()
+    if not row:
+        return jsonify(data=None, updated_at="")
+    try:
+        data = json.loads(row["data"])
+    except ValueError:
+        data = None
+    return jsonify(data=data, updated_at=row["updated_at"])
+
+
+@app.put("/api/budget")
+@login_required
+def put_budget():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(error="Bad budget data"), 400
+    text = json.dumps(data)
+    if len(text) > 20000:
+        return jsonify(error="Budget data too large"), 400
+    now = datetime.utcnow().isoformat()
+    db().execute(
+        "INSERT INTO budget (id, data, updated_at) VALUES (1, ?, ?) "
+        "ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at",
+        (text, now))
+    db().commit()
+    return jsonify(ok=True, updated_at=now)
 
 
 @app.route("/assets/manifest.webmanifest")

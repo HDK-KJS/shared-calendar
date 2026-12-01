@@ -158,7 +158,7 @@ function render(){
 function nav(n){anim=n>0?"in-r":"in-l";if(view==="day"){dayD=clamp(addDays(dayD,n));render();return}cur=clamp(view==="month"?new Date(cur.getFullYear(),cur.getMonth()+n,1):addDays(cur,7*n));if(view==="month"){const t=new Date();sel=(cur.getMonth()===t.getMonth()&&cur.getFullYear()===t.getFullYear())?todayIso:iso(cur)}render()}
 $("prev").onclick=()=>nav(-1);$("next").onclick=()=>nav(1);
 $("today").onclick=()=>{cur=clamp(new Date());sel=iso(cur);dayD=cur;render()};
-document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{view=b.dataset.v;render()});
+document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{view=b.dataset.v;if(view==="budget")bsync();render()});
 function openDlg(id,date){editId=id;const e=events.find(x=>String(x.id)===String(id))||{};$("tip").style.display="none";
   $("dt").textContent=id?"Edit item":"Add item";$("f-title").value=e.title||"";$("f-date").value=e.date||date||sel;
   $("f-end").value=e.end_date||"";$("f-time").value=e.time||"";$("f-cat").value=e.cat||"Other";$("f-notes").value=e.notes||"";
@@ -198,9 +198,9 @@ if(matchMedia("(hover:hover)").matches){
   $("view").addEventListener("mousemove",e=>{if(tip.style.display==="block")place(e.clientX,e.clientY)});
   $("view").addEventListener("mouseleave",()=>tip.style.display="none");
 }
-setInterval(()=>{if(!$("dlg").open&&!$("pv").open&&!document.hidden)load()},20000);
+setInterval(()=>{if(!$("dlg").open&&!$("pv").open&&!document.hidden){load();bsync()}},20000);
 
-// ---------- Budget tab (numbers stay in this browser only) ----------
+// ---------- Budget tab (numbers saved on the server, shared with everyone) ----------
 const BK="bud1";
 const ROWS={inc:[["salary","Base salary, per year"],["lunch","Lunch allowance, per month"],["parents","Parents savings acc, per month"],["other","Other / interest, per month"],["ks","KiwiSaver, % of gross"]],
 ess:[["mort","Mortgage payments"],["cc","Credit card payments"],["loan","Loan payments"],["extra","Extra payment on debt"],["ins","Insurance"],["rent","Rent / country charges"],["rates","Rates / levies"],["phone","Phone / internet"],["util","Utilities (gas, electricity, water)"],["tax","Other taxes"]],
@@ -210,9 +210,20 @@ const GT={inc:"Income before tax",ess:"Essentials, per month",disc:"Discretionar
 const blank=()=>{const o={sl:false};ROWS.inc.forEach(([k])=>o[k]=0);["ess","disc","sav"].forEach(g=>{o[g]={};ROWS[g].forEach(([k])=>o[g][k]=0)});return o};
 const dfl=()=>({sc:{cur:blank(),fut:blank()},st:{kpi:40,left:0,acc:1.75,accmax:156641,slr:12,slt:24128,bands:[[15600,10.5],[53500,17.5],[78100,30],[180000,33],[null,39]]}});
 const merge=(d,s)=>{for(const k in d){if(s&&typeof s==="object"&&k in s){if(d[k]&&typeof d[k]==="object"&&!Array.isArray(d[k]))d[k]=merge(d[k],s[k]);else d[k]=s[k]}}return d};
-let B=dfl(),bsc="cur";
-try{const j=JSON.parse(localStorage.getItem(BK)||"null");if(j)B=merge(dfl(),j)}catch(_){}
-const bsave=()=>{try{localStorage.setItem(BK,JSON.stringify(B))}catch(_){}};
+let B=dfl(),bsc="cur",hadLocal=false,bTimer=null,bPending=false;
+try{const j=JSON.parse(localStorage.getItem(BK)||"null");if(j){B=merge(dfl(),j);hadLocal=true}}catch(_){}
+async function bpush(){bPending=false;try{await api("PUT","/api/budget",B);$("status").textContent=""}catch(e){if(e){bPending=true;$("status").textContent="Couldn’t save the budget: "+e.message}}}
+const bsave=()=>{try{localStorage.setItem(BK,JSON.stringify(B))}catch(_){}
+  bPending=true;clearTimeout(bTimer);bTimer=setTimeout(bpush,800)};
+const btyping=()=>{const a=document.activeElement;return a&&a.dataset&&a.dataset.p};
+async function bsync(first){
+  if(bPending)return;
+  try{const j=await api("GET","/api/budget");
+    if(bPending||btyping())return;
+    if(j&&j.data){const nb=merge(dfl(),j.data);
+      if(JSON.stringify(nb)!==JSON.stringify(B)){B=nb;try{localStorage.setItem(BK,JSON.stringify(B))}catch(_){}if(view==="budget")render()}}
+    else if(first&&hadLocal)bpush();
+  }catch(_){}}
 const n0=n=>(n<0?"−":"")+Math.abs(Math.round(n)).toLocaleString("en-NZ");
 const pget=p=>p.split(".").reduce((o,k)=>o[k],B);
 const pset=(p,v)=>{const a=p.split("."),l=a.pop();a.reduce((o,k)=>o[k],B)[l]=v};
@@ -232,11 +243,11 @@ function resHTML(){
   const pc=x=>x.toFixed(1)+"%",stat=r=>r.share>=st.kpi?"Meets":"Below by "+Math.round(st.kpi-r.share)+" points";
   const N=[needSal(B.sc.cur,st),needSal(B.sc.fut,st)],ns=x=>x==null?"n/a":"about "+n0(Math.round(x/100)*100);
   const gap=(i)=>N[i]==null?"n/a":n0(Math.round(N[i]/100)*100-B.sc[["cur","fut"][i]].salary);
-  return `<div class="bx"><h3>Results, per month</h3><table class="bt2">${head}${tr("Income before tax","inc")}${tr("PAYE","paye")}${tr("ACC earners’ levy","acc")}${R[0].sl||R[1].sl?tr("Student loan","sl"):""}${tr("KiwiSaver from pay","ks")}${tr("Take-home pay","take",1)}${tr("Essentials","ess")}${tr("Discretionary","dis")}${tr("Savings","sav")}${tr("Left over","left",1)}${tr("Left over, per year","leftY")}</table></div>
+  return `<div class="bx"><h3>Results, per month (NZD)</h3><table class="bt2">${head}${tr("Income before tax","inc")}${tr("PAYE","paye")}${tr("ACC earners’ levy","acc")}${R[0].sl||R[1].sl?tr("Student loan","sl"):""}${tr("KiwiSaver from pay","ks")}${tr("Take-home pay","take",1)}${tr("Essentials","ess")}${tr("Discretionary","dis")}${tr("Savings","sav")}${tr("Left over","left",1)}${tr("Left over, per year","leftY")}</table></div>
   <div class="bx"><h3>KPI: loan payments + surplus as a share of take-home</h3><table class="bt2">${head}${tr("Loan payments","loans")}${tr("Surplus","left")}${tr("Loan payments + surplus","kp")}${tr("Share of take-home","share",1,pc)}<tr><td>KPI (${st.kpi}%)</td><td>${stat(R[0])}</td><td>${stat(R[1])}</td></tr>${tr("Still needed to reach "+st.kpi+"%","need")}</table></div>
   <div class="bx"><h3>Salary needed (left over of ${n0(st.left)})</h3><table class="bt2">${head}<tr><td>Salary needed, per year</td><td>${ns(N[0])}</td><td>${ns(N[1])}</td></tr><tr><td>Salary entered, per year</td><td>${n0(B.sc.cur.salary)}</td><td>${n0(B.sc.fut.salary)}</td></tr><tr class="b"><td>Gap (needed − entered)</td><td>${gap(0)}</td><td>${gap(1)}</td></tr></table></div>`}
 const rowH=(p,l)=>`<div class="rw"><label>${l}</label><input inputmode="decimal" data-p="${p}" value="${pget(p)||""}" placeholder="0"></div>`;
-function sumHTML(){const a=calc(B.sc.cur,B.st),b=calc(B.sc.fut,B.st),c=x=>`<b${x<0?' style="color:var(--hol)"':""}>${n0(x)}</b>`;return `<div><span>Left over / month</span><span>Current ${c(a.left)}</span><span>Future ${c(b.left)}</span></div>`}
+function sumHTML(){const a=calc(B.sc.cur,B.st),b=calc(B.sc.fut,B.st),c=x=>`<b${x<0?' style="color:var(--hol)"':""}>${n0(x)}</b>`;return `<div><span>Left over / month (NZD)</span><span>Current ${c(a.left)}</span><span>Future ${c(b.left)}</span></div>`}
 function budgetHTML(){
   const st=B.st;
   const two=(g,k,l)=>{const pc=g==="inc"?`sc.cur.${k}`:`sc.cur.${g}.${k}`,pf=pc.replace("sc.cur","sc.fut");return `<div class="rw2"><label>${l}</label><input inputmode="decimal" data-p="${pc}" value="${pget(pc)||""}" placeholder="0"><input inputmode="decimal" data-p="${pf}" value="${pget(pf)||""}" placeholder="0"></div>`};
@@ -247,12 +258,12 @@ function budgetHTML(){
   <div id="bres" style="display:flex;flex-direction:column;gap:14px">${resHTML()}</div>
   <details class="bx"><summary>Settings</summary>${rowH("st.kpi","KPI: loan payments + surplus, % of take-home")}${rowH("st.left","Money you want left over each month")}${rowH("st.acc","ACC earners’ levy rate, %")}${rowH("st.accmax","ACC maximum earnings, per year")}${rowH("st.slr","Student loan rate, %")}${rowH("st.slt","Student loan threshold, per year")}${bands}</details>
   <div class="brow"><button class="bt" id="bcopy">Copy my numbers</button><button class="bt" id="bpaste">Paste numbers</button><button class="bt" id="breset">Reset</button></div>
-  <p class="bnote">Tap any number to change it. Estimate only, not tax advice. Your numbers are saved on this device only. They are not stored on the website.</p>`}
+  <p class="bnote">Tap any number to change it. All amounts are NZD. Estimate only, not tax advice. Numbers are shared: everyone who opens this calendar sees the same numbers, and any change saves for everyone.</p>`}
 function bindBudget(){
   $("view").querySelectorAll("[data-p]").forEach(el=>el.oninput=()=>{pset(el.dataset.p,el.type==="checkbox"?el.checked:(parseFloat(String(el.value).replace(/,/g,""))||0));bsave();$("bres").innerHTML=resHTML();$("bsum").innerHTML=sumHTML()});
-  $("bcopy").onclick=async()=>{const t=JSON.stringify(B);try{await navigator.clipboard.writeText(t);alert("Copied. Paste it somewhere safe, or into the other device.")}catch(_){prompt("Copy this text:",t)}};
+  $("bcopy").onclick=async()=>{const t=JSON.stringify(B);try{await navigator.clipboard.writeText(t);alert("Copied. Keep it somewhere safe as a backup.")}catch(_){prompt("Copy this text:",t)}};
   $("bpaste").onclick=()=>{const t=prompt("Paste your saved numbers here:");if(!t)return;try{B=merge(dfl(),JSON.parse(t));bsave();render()}catch(_){alert("That didn’t look right. Nothing was changed.")}};
-  $("breset").onclick=()=>{if(confirm("Clear all budget numbers on this device?")){B=dfl();bsave();render()}};
+  $("breset").onclick=()=>{if(confirm("Clear all budget numbers for everyone who uses this calendar?")){B=dfl();bsave();render()}};
 }
-render();load();
+render();load();bsync(true);
 </script></body></html>
