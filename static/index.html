@@ -58,7 +58,8 @@ label{display:block;font:500 12px Inter,system-ui;color:var(--mute);margin-top:1
 .bk.dn .tk{background:var(--c3);border-color:var(--c3)}
 .bk.dn .et b{text-decoration:line-through;opacity:.55}.bk.dn .et small{opacity:.55}
 .dh{flex:none;color:var(--mute);font-size:19px;line-height:1;padding:10px 2px 10px 10px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
-.bk.dragging{opacity:.85;box-shadow:0 8px 22px rgba(0,0,0,.2);position:relative;z-index:10}
+.bk.dragging{opacity:.92;box-shadow:0 10px 26px rgba(0,0,0,.22);position:relative;z-index:10;transition:none}
+.bk.shift{transition:transform .18s ease}
 @media(max-width:430px){.sg button{font-size:12.5px}}
 @media(max-width:340px){.mo span{display:none}}
 @media(max-width:700px){dialog{margin:auto 0 0;width:100%;max-width:100%;border-radius:22px 22px 0 0;padding-bottom:calc(18px + env(safe-area-inset-bottom,0px))}}
@@ -237,19 +238,40 @@ $("bdel").onclick=async()=>{if(!confirm("Delete this from the bucket list?"))ret
   try{await api("DELETE","/api/bucket/"+bEditId);await loadBucket()}catch(e){if(e)$("status").textContent="Couldn’t delete: "+e.message}};
 async function tickBucket(id){const x=bucket.find(b=>String(b.id)===String(id));if(!x)return;
   try{await api("PUT","/api/bucket/"+id,{done:x.done?0:1});await loadBucket()}catch(e){if(e)$("status").textContent="Couldn’t save: "+e.message}}
-// drag to reorder (works with a finger: the ≡ handle captures the pointer)
+// drag to reorder: the card follows the finger, the rest slide aside, edges scroll the page
 let drag=null,dragged=false,dragEndT=0;
 $("view").addEventListener("pointerdown",e=>{const h=e.target.closest("[data-drag]");if(!h)return;
   const card=h.closest(".bk");if(!card)return;e.preventDefault();
   try{h.setPointerCapture(e.pointerId)}catch(_){}
-  drag={card};dragged=false;card.classList.add("dragging")});
-$("view").addEventListener("pointermove",e=>{if(!drag)return;e.preventDefault();dragged=true;
-  const c=drag.card,prev=c.previousElementSibling,next=c.nextElementSibling;
-  if(next&&next.matches(".bk")&&e.clientY>next.getBoundingClientRect().top+next.offsetHeight/2)c.parentNode.insertBefore(next,c);
-  else if(prev&&prev.matches(".bk")&&e.clientY<prev.getBoundingClientRect().top+prev.offsetHeight/2)c.parentNode.insertBefore(c,prev)});
-async function dragEnd(){if(!drag)return;const c=drag.card;c.classList.remove("dragging");drag=null;
+  const stack=card.parentNode,cards=[...stack.querySelectorAll(".bk")];
+  drag={card,stack,cards,idx:cards.indexOf(card),cur:cards.indexOf(card),
+    h:card.getBoundingClientRect().height+10,startY:e.clientY+scrollY,lastY:e.clientY,raf:0};
+  dragged=false;card.classList.add("dragging");
+  cards.forEach(c=>{if(c!==card)c.classList.add("shift")});
+  const tick=()=>{if(!drag)return;
+    if(drag.lastY<90)scrollBy(0,-9);else if(drag.lastY>innerHeight-90)scrollBy(0,9);
+    applyDrag();drag.raf=requestAnimationFrame(tick)};
+  drag.raf=requestAnimationFrame(tick)});
+function applyDrag(){const d=drag;if(!d)return;
+  const dy=d.lastY+scrollY-d.startY;
+  d.card.style.transform=`translateY(${dy}px)`;
+  const t=Math.max(0,Math.min(d.cards.length-1,d.idx+Math.round(dy/d.h)));
+  if(t!==d.cur){d.cur=t;
+    d.cards.forEach((c,i)=>{if(c===d.card)return;
+      let off=0;
+      if(d.idx<t&&i>d.idx&&i<=t)off=-d.h;
+      else if(d.idx>t&&i>=t&&i<d.idx)off=d.h;
+      c.style.transform=off?`translateY(${off}px)`:""})}}
+$("view").addEventListener("pointermove",e=>{if(!drag)return;e.preventDefault();
+  if(Math.abs(e.clientY+scrollY-drag.startY)>4)dragged=true;
+  drag.lastY=e.clientY;applyDrag()});
+async function dragEnd(){const d=drag;if(!d)return;
+  cancelAnimationFrame(d.raf);drag=null;
+  const order=d.cards.filter(c=>c!==d.card);order.splice(d.cur,0,d.card);
+  order.forEach(c=>{c.style.transform="";c.classList.remove("shift","dragging");d.stack.appendChild(c)});
   if(!dragged)return;dragEndT=performance.now();
-  const ids=[...c.parentNode.querySelectorAll("[data-bid]")].map(el=>+el.dataset.bid);
+  if(d.cur===d.idx)return;
+  const ids=[...d.stack.querySelectorAll("[data-bid]")].map(el=>+el.dataset.bid);
   try{await api("PUT","/api/bucket/order",{ids});await loadBucket()}catch(e){if(e)$("status").textContent="Couldn’t save the order: "+e.message}}
 $("view").addEventListener("pointerup",dragEnd);
 $("view").addEventListener("pointercancel",dragEnd);
