@@ -75,8 +75,13 @@ def init_db():
         """CREATE TABLE IF NOT EXISTS bucket (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         title TEXT NOT NULL, location TEXT DEFAULT '', notes TEXT DEFAULT '',
-        done INTEGER DEFAULT 0, created_by TEXT DEFAULT '', updated_at TEXT DEFAULT '')"""
+        done INTEGER DEFAULT 0, created_by TEXT DEFAULT '', updated_at TEXT DEFAULT '',
+        pos INTEGER DEFAULT 0)"""
     )
+    haveb = {r[1] for r in conn.execute("PRAGMA table_info(bucket)")}
+    if "pos" not in haveb:
+        conn.execute("ALTER TABLE bucket ADD COLUMN pos INTEGER DEFAULT 0")
+        conn.execute("UPDATE bucket SET pos = id")
     conn.commit()
     conn.close()
 
@@ -221,7 +226,7 @@ def delete_event(eid):
 @app.get("/api/bucket")
 @login_required
 def list_bucket():
-    rows = db().execute("SELECT * FROM bucket ORDER BY done, id").fetchall()
+    rows = db().execute("SELECT * FROM bucket ORDER BY done, pos, id").fetchall()
     return jsonify([row_dict(r) for r in rows])
 
 
@@ -237,12 +242,27 @@ def create_bucket():
     if data.get("created_by") not in NAMES:
         return jsonify(error="Choose who is adding this"), 400
     cur = db().execute(
-        "INSERT INTO bucket (title,location,notes,created_by,updated_at) VALUES (?,?,?,?,?)",
+        "INSERT INTO bucket (title,location,notes,created_by,updated_at,pos) VALUES (?,?,?,?,?,"
+        "(SELECT COALESCE(MAX(pos),0)+1 FROM bucket))",
         (title, str(data.get("location", "")).strip()[:150],
          str(data.get("notes", "")).strip()[:2000], data["created_by"],
          datetime.utcnow().isoformat()))
     db().commit()
     return jsonify(id=cur.lastrowid), 201
+
+
+@app.put("/api/bucket/order")
+@login_required
+def order_bucket():
+    data = request.get_json(silent=True)
+    ids = data.get("ids") if isinstance(data, dict) else None
+    if (not isinstance(ids, list) or len(ids) > 500
+            or any(not isinstance(i, int) for i in ids)):
+        return jsonify(error="Bad order"), 400
+    for i, bid in enumerate(ids, 1):
+        db().execute("UPDATE bucket SET pos=? WHERE id=?", (i, bid))
+    db().commit()
+    return jsonify(ok=True)
 
 
 @app.put("/api/bucket/<int:bid>")

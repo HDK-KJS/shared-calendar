@@ -57,6 +57,8 @@ label{display:block;font:500 12px Inter,system-ui;color:var(--mute);margin-top:1
 .bk .tk{width:26px;height:26px;border-radius:50%;border:2px solid var(--line);flex:none;display:grid;place-items:center;color:var(--ai);font-size:15px;line-height:1}
 .bk.dn .tk{background:var(--c3);border-color:var(--c3)}
 .bk.dn .et b{text-decoration:line-through;opacity:.55}.bk.dn .et small{opacity:.55}
+.dh{flex:none;color:var(--mute);font-size:19px;line-height:1;padding:10px 2px 10px 10px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.bk.dragging{opacity:.85;box-shadow:0 8px 22px rgba(0,0,0,.2);position:relative;z-index:10}
 @media(max-width:430px){.sg button{font-size:12.5px}}
 @media(max-width:340px){.mo span{display:none}}
 @media(max-width:700px){dialog{margin:auto 0 0;width:100%;max-width:100%;border-radius:22px 22px 0 0;padding-bottom:calc(18px + env(safe-area-inset-bottom,0px))}}
@@ -159,7 +161,7 @@ function render(){
     $("ttl").textContent="Bucket list";a=b=cur;
     const open=bucket.filter(x=>!x.done),dn=bucket.filter(x=>x.done);
     const bcard=x=>{const by=NAMES.includes(x.created_by)?x.created_by:"";
-      return `<div class="bk${x.done?" dn":""}" data-bid="${x.id}"><span class="tk" data-tick="${x.id}">${x.done?"✓":""}</span><div class="et"><b>${esc(x.title)}</b><small>${esc(x.location||"")}${x.location&&by?" · ":""}${by}</small></div></div>`};
+      return `<div class="bk${x.done?" dn":""}" data-bid="${x.id}"><span class="tk" data-tick="${x.id}">${x.done?"✓":""}</span><div class="et"><b>${esc(x.title)}</b><small>${esc(x.location||"")}${x.location&&by?" · ":""}${by}</small></div>${x.done?"":'<span class="dh" data-drag="1" aria-label="Drag to reorder">≡</span>'}</div>`};
     h=`<div class="sh"><div><b>Things we want to do</b><small>${count(open.length)}${dn.length?" · "+dn.length+" done":""}</small></div><button class="rb pl" data-badd="1" aria-label="Add">+</button></div>`;
     h+='<div class="stack">'+open.map(bcard).join("")+(!open.length?'<p class="em">Nothing yet. Tap + to add the first one.</p>':"")+"</div>";
     if(dn.length)h+='<div class="gl">Done</div><div class="stack">'+dn.map(bcard).join("")+"</div>";
@@ -186,6 +188,8 @@ $("pv-x").onclick=()=>$("pv").close();
 $("pv-edit").onclick=()=>{$("pv").close();openDlg(pvId)};
 $("pv").addEventListener("click",e=>{if(e.target===$("pv"))$("pv").close()});
 $("view").onclick=e=>{
+  if(dragged){dragged=false;if(performance.now()-dragEndT<600)return}
+  if(e.target.closest("[data-drag]"))return;
   const tk=e.target.closest("[data-tick]");if(tk)return tickBucket(tk.dataset.tick);
   const bk=e.target.closest("[data-bid]");if(bk)return openBdlg(bk.dataset.bid);
   const ba=e.target.closest("[data-badd]");if(ba)return openBdlg(null);
@@ -213,7 +217,7 @@ if(matchMedia("(hover:hover)").matches){
   $("view").addEventListener("mousemove",e=>{if(tip.style.display==="block")place(e.clientX,e.clientY)});
   $("view").addEventListener("mouseleave",()=>tip.style.display="none");
 }
-setInterval(()=>{if(!$("dlg").open&&!$("pv").open&&!$("bdlg").open&&!document.hidden){load();bsync();if(view==="bucket")loadBucket()}},20000);
+setInterval(()=>{if(!$("dlg").open&&!$("pv").open&&!$("bdlg").open&&!document.hidden&&!drag){load();bsync();if(view==="bucket")loadBucket()}},20000);
 
 // ---------- Bucket list ----------
 function openBdlg(id){bEditId=id;const x=bucket.find(b=>String(b.id)===String(id))||{};
@@ -233,6 +237,22 @@ $("bdel").onclick=async()=>{if(!confirm("Delete this from the bucket list?"))ret
   try{await api("DELETE","/api/bucket/"+bEditId);await loadBucket()}catch(e){if(e)$("status").textContent="Couldn’t delete: "+e.message}};
 async function tickBucket(id){const x=bucket.find(b=>String(b.id)===String(id));if(!x)return;
   try{await api("PUT","/api/bucket/"+id,{done:x.done?0:1});await loadBucket()}catch(e){if(e)$("status").textContent="Couldn’t save: "+e.message}}
+// drag to reorder (works with a finger: the ≡ handle captures the pointer)
+let drag=null,dragged=false,dragEndT=0;
+$("view").addEventListener("pointerdown",e=>{const h=e.target.closest("[data-drag]");if(!h)return;
+  const card=h.closest(".bk");if(!card)return;e.preventDefault();
+  try{h.setPointerCapture(e.pointerId)}catch(_){}
+  drag={card};dragged=false;card.classList.add("dragging")});
+$("view").addEventListener("pointermove",e=>{if(!drag)return;e.preventDefault();dragged=true;
+  const c=drag.card,prev=c.previousElementSibling,next=c.nextElementSibling;
+  if(next&&next.matches(".bk")&&e.clientY>next.getBoundingClientRect().top+next.offsetHeight/2)c.parentNode.insertBefore(next,c);
+  else if(prev&&prev.matches(".bk")&&e.clientY<prev.getBoundingClientRect().top+prev.offsetHeight/2)c.parentNode.insertBefore(c,prev)});
+async function dragEnd(){if(!drag)return;const c=drag.card;c.classList.remove("dragging");drag=null;
+  if(!dragged)return;dragEndT=performance.now();
+  const ids=[...c.parentNode.querySelectorAll("[data-bid]")].map(el=>+el.dataset.bid);
+  try{await api("PUT","/api/bucket/order",{ids});await loadBucket()}catch(e){if(e)$("status").textContent="Couldn’t save the order: "+e.message}}
+$("view").addEventListener("pointerup",dragEnd);
+$("view").addEventListener("pointercancel",dragEnd);
 
 // ---------- Budget tab (numbers saved on the server, shared with everyone) ----------
 const BK="bud1";
