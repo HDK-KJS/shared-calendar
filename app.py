@@ -15,7 +15,7 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.environ.get("CALENDAR_DB", os.path.join(BASE, "data", "calendar.db"))
 SITE_PASSWORD = os.environ.get("SITE_PASSWORD", "")
 CATS = {"Travel", "Appointment", "Visitors", "Holidays", "Work", "Other"}
-NAMES = {"Kimmy", "Hugh", "Gwyn"}
+NAMES = {"Kimmy", "Hugh"}  # who can be picked as "Added by"; old Gwyn items keep their name
 
 app = Flask(__name__, static_folder=None)
 app.secret_key = os.environ.get("SECRET_KEY", "")
@@ -70,6 +70,12 @@ def init_db():
         """CREATE TABLE IF NOT EXISTS budget (
         id INTEGER PRIMARY KEY CHECK (id = 1),
         data TEXT NOT NULL, updated_at TEXT DEFAULT '')"""
+    )
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS bucket (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL, location TEXT DEFAULT '', notes TEXT DEFAULT '',
+        done INTEGER DEFAULT 0, created_by TEXT DEFAULT '', updated_at TEXT DEFAULT '')"""
     )
     conn.commit()
     conn.close()
@@ -208,6 +214,74 @@ def update_event(eid):
 @login_required
 def delete_event(eid):
     db().execute("DELETE FROM events WHERE id=?", (eid,))
+    db().commit()
+    return jsonify(ok=True)
+
+
+@app.get("/api/bucket")
+@login_required
+def list_bucket():
+    rows = db().execute("SELECT * FROM bucket ORDER BY done, id").fetchall()
+    return jsonify([row_dict(r) for r in rows])
+
+
+@app.post("/api/bucket")
+@login_required
+def create_bucket():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(error="Bad data"), 400
+    title = str(data.get("title", "")).strip()[:150]
+    if not title:
+        return jsonify(error="A name is required"), 400
+    if data.get("created_by") not in NAMES:
+        return jsonify(error="Choose who is adding this"), 400
+    cur = db().execute(
+        "INSERT INTO bucket (title,location,notes,created_by,updated_at) VALUES (?,?,?,?,?)",
+        (title, str(data.get("location", "")).strip()[:150],
+         str(data.get("notes", "")).strip()[:2000], data["created_by"],
+         datetime.utcnow().isoformat()))
+    db().commit()
+    return jsonify(id=cur.lastrowid), 201
+
+
+@app.put("/api/bucket/<int:bid>")
+@login_required
+def update_bucket(bid):
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(error="Bad data"), 400
+    sets, vals = [], []
+    if "title" in data:
+        t = str(data["title"]).strip()[:150]
+        if not t:
+            return jsonify(error="A name is required"), 400
+        sets.append("title=?")
+        vals.append(t)
+    for k, lim in (("location", 150), ("notes", 2000)):
+        if k in data:
+            sets.append(k + "=?")
+            vals.append(str(data[k]).strip()[:lim])
+    if data.get("created_by") in NAMES:
+        sets.append("created_by=?")
+        vals.append(data["created_by"])
+    if "done" in data:
+        sets.append("done=?")
+        vals.append(1 if data["done"] else 0)
+    if not sets:
+        return jsonify(error="Nothing to change"), 400
+    sets.append("updated_at=?")
+    vals.append(datetime.utcnow().isoformat())
+    vals.append(bid)
+    cur = db().execute("UPDATE bucket SET " + ", ".join(sets) + " WHERE id=?", vals)
+    db().commit()
+    return (jsonify(ok=True) if cur.rowcount else (jsonify(error="Not found"), 404))
+
+
+@app.delete("/api/bucket/<int:bid>")
+@login_required
+def delete_bucket(bid):
+    db().execute("DELETE FROM bucket WHERE id=?", (bid,))
     db().commit()
     return jsonify(ok=True)
 

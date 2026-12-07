@@ -88,7 +88,7 @@ label{display:block;font:500 12px Inter,system-ui;color:var(--mute);margin-top:1
 </div></dialog>
 </main>
 <script>
-const CATS=["Travel","Appointment","Visitors","Holidays","Work","Other"],NAMES=["Kimmy","Hugh","Gwyn"];
+const CATS=["Travel","Appointment","Visitors","Holidays","Work","Other"],NAMES=["Kimmy","Hugh","Gwyn"],PICK=["Kimmy","Hugh"];
 // Victorian public holidays (source: business.vic.gov.au)
 const HOL={"2026-12-25":"Christmas Day","2026-12-26":"Boxing Day","2026-12-28":"Boxing Day (additional)","2027-01-01":"New Year’s Day","2027-01-26":"Australia Day","2027-03-08":"Labour Day","2027-03-26":"Good Friday","2027-03-27":"Easter Saturday","2027-03-28":"Easter Sunday","2027-03-29":"Easter Monday","2027-04-25":"Anzac Day","2027-06-14":"King’s Birthday"};
 const MIN="2026-11-01",MAX="2027-08-31";
@@ -106,8 +106,8 @@ const kc=e=>"k"+(CATS.indexOf(e.cat)+1||6);
 const todayIso=iso(new Date());
 let events=[],bucket=[],view="month",cur=clamp(new Date()),sel=iso(cur),editId=null,bEditId=null,anim="",pvId=null,dayD=cur;
 $("f-cat").innerHTML=CATS.map(c=>`<option>${c}</option>`).join("");
-$("f-by").innerHTML='<option value="">Choose…</option>'+NAMES.map(n=>`<option>${n}</option>`).join("");
-$("b-by").innerHTML='<option value="">Choose…</option>'+NAMES.map(n=>`<option>${n}</option>`).join("");
+$("f-by").innerHTML='<option value="">Choose…</option>'+PICK.map(n=>`<option>${n}</option>`).join("");
+$("b-by").innerHTML='<option value="">Choose…</option>'+PICK.map(n=>`<option>${n}</option>`).join("");
 async function api(method,url,body){
   const r=await fetch(url,{method,headers:{"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
   if(r.status===401){location="/login";throw 0}
