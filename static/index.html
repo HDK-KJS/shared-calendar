@@ -10,6 +10,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Calendar">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
 :root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);--bg:#f4eee2;--card:#fbf8f1;--ink:#2f2a24;--mute:#70665a;--seg:#e8dfcf;--line:#e6dccb;--acc:#5a4a3a;--ai:#fbf8f1;--hol:#9c4a22;--c1:#5f7f94;--c2:#b5654a;--c3:#7b8a5a;--c4:#d1a03c;--c5:#8a6a86;--c6:#a39887;--t1:#dde6e8;--t2:#f0dcd2;--t3:#e3e7d2;--t4:#f3e6c4;--t5:#eadfe6;--t6:#e9e3d8}
 @media (prefers-color-scheme:dark){:root{--bg:#1c1814;--card:#26211b;--ink:#f0e8da;--mute:#a99d8c;--seg:#2f2921;--line:#352f26;--acc:#e8dcc6;--ai:#1c1814;--hol:#e0a070;--c1:#8fb0c4;--c2:#d98b6a;--c3:#a5b57e;--c4:#e3b85a;--c5:#c39fb6;--c6:#b3a897;--t1:#233039;--t2:#3a2a22;--t3:#2c3322;--t4:#3b3119;--t5:#3a2b37;--t6:#2f2a23}}
@@ -58,6 +60,15 @@ label{display:block;font:500 12px Inter,system-ui;color:var(--mute);margin-top:1
 .bk.dn .tk{background:var(--c3);border-color:var(--c3)}
 .bk.dn .et b{text-decoration:line-through;opacity:.55}.bk.dn .et small{opacity:.55}
 .dh{flex:none;color:var(--mute);font-size:19px;line-height:1;padding:10px 2px 10px 10px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.mapwrap{background:var(--card);border-radius:24px;padding:8px}
+#map{height:62vh;min-height:320px;border-radius:18px;z-index:1}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--card);color:var(--ink)}
+.pp{font:13px/1.45 Inter,system-ui}.pp b{font-size:15px}.pp small{color:var(--mute)}
+.pp .ph{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}.pp .ph img{height:56px;width:56px;object-fit:cover;border-radius:8px;cursor:pointer}
+.pthumbs{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}.pthumbs span{position:relative}.pthumbs img{height:64px;width:64px;object-fit:cover;border-radius:10px}
+.pthumbs button{position:absolute;top:-8px;right:-8px;width:24px;height:24px;min-height:0;padding:0;border-radius:50%;background:var(--acc);color:var(--ai);font-size:12px;line-height:1}
+#pv-img{width:100%;border-radius:12px}
+@media(prefers-color-scheme:dark){#map .leaflet-tile{filter:brightness(.75) contrast(1.08)}}
 .bk.dragging{opacity:.92;box-shadow:0 10px 26px rgba(0,0,0,.22);position:relative;z-index:10;transition:none}
 .bk.shift{transition:transform .18s ease}
 @media(max-width:430px){.sg button{font-size:12.5px}}
@@ -65,7 +76,7 @@ label{display:block;font:500 12px Inter,system-ui;color:var(--mute);margin-top:1
 @media(max-width:700px){dialog{margin:auto 0 0;width:100%;max-width:100%;border-radius:22px 22px 0 0;padding-bottom:calc(18px + env(safe-area-inset-bottom,0px))}}
 </style></head><body><main>
 <div class="hd"><div class="mo" id="ttl"></div><button class="tdy" id="today">Today</button><button class="rb" id="prev" aria-label="Previous">‹</button><button class="rb" id="next" aria-label="Next">›</button></div>
-<div class="sg"><button data-v="month" class="on">Month</button><button data-v="week">Week</button><button data-v="budget">Budget</button><button data-v="bucket">Bucket</button></div>
+<div class="sg"><button data-v="month" class="on">Month</button><button data-v="budget">Budget</button><button data-v="bucket">Bucket</button><button data-v="map">Map</button></div>
 <div id="view"></div>
 <div class="note" id="status"></div>
 <div id="tip"></div>
@@ -89,6 +100,18 @@ label{display:block;font:500 12px Inter,system-ui;color:var(--mute);margin-top:1
 <label>Added by<select id="b-by"></select></label>
 <div class="fb"><button class="bt" id="bdel" style="display:none">Delete</button><span class="sp"></span><button class="bt" id="bcancel">Cancel</button><button class="bt pri" id="bok">Save</button></div>
 </div></dialog>
+<dialog id="pdlg"><div>
+<b id="pdt" style="font-size:18px">Add a place</b>
+<label>Where? (town or place, e.g. “Albany WA”)<input id="p-q" maxlength="150"></label>
+<label>Name it (optional)<input id="p-title" maxlength="150"></label>
+<label>When<input id="p-date" type="date"></label>
+<label>Notes (optional)<textarea id="p-notes" rows="2" maxlength="2000"></textarea></label>
+<label>Photos (optional)<input id="p-files" type="file" accept="image/*" multiple></label>
+<div class="pthumbs" id="p-thumbs"></div>
+<label>Added by<select id="p-by"></select></label>
+<div class="fb"><button class="bt" id="pdel" style="display:none">Delete</button><span class="sp"></span><button class="bt" id="pcancel">Cancel</button><button class="bt pri" id="pok">Save</button></div>
+</div></dialog>
+<dialog id="photodlg"><img id="pv-img" alt="Photo"><div class="fb"><span class="sp"></span><button class="bt" id="photox">Close</button></div></dialog>
 </main>
 <script>
 const CATS=["Travel","Appointment","Visitors","Holidays","Work","Other"],NAMES=["Kimmy","Hugh","Gwyn"],PICK=["Kimmy","Hugh"];
@@ -107,17 +130,21 @@ const full=s=>parse(s).toLocaleDateString("en-AU",{weekday:"short",day:"numeric"
 const esc=s=>String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const kc=e=>"k"+(CATS.indexOf(e.cat)+1||6);
 const todayIso=iso(new Date());
-let events=[],bucket=[],view="month",cur=clamp(new Date()),sel=iso(cur),editId=null,bEditId=null,anim="",pvId=null,dayD=cur;
+let events=[],bucket=[],places=[],view="month",cur=clamp(new Date()),sel=iso(cur),editId=null,bEditId=null,pEditId=null,anim="",pvId=null,dayD=cur;
+let lmap=null,playerG=null,mview=null;
 $("f-cat").innerHTML=CATS.map(c=>`<option>${c}</option>`).join("");
 $("f-by").innerHTML='<option value="">Choose…</option>'+PICK.map(n=>`<option>${n}</option>`).join("");
 $("b-by").innerHTML='<option value="">Choose…</option>'+PICK.map(n=>`<option>${n}</option>`).join("");
+$("p-by").innerHTML='<option value="">Choose…</option>'+PICK.map(n=>`<option>${n}</option>`).join("");
 async function api(method,url,body){
   const r=await fetch(url,{method,headers:{"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
   if(r.status===401){location="/login";throw 0}
   const j=await r.json().catch(()=>({}));
   if(!r.ok)throw new Error(j.error||"Something went wrong");
   return j}
-async function load(){try{events=await api("GET","/api/events");if(view!=="budget")render();$("status").textContent=""}catch(e){if(e)$("status").textContent="Couldn’t load: "+e.message}}
+async function load(){try{events=await api("GET","/api/events");if(view!=="budget"&&view!=="map")render();$("status").textContent=""}catch(e){if(e)$("status").textContent="Couldn’t load: "+e.message}}
+async function loadPlaces(){try{const j=await api("GET","/api/places");
+  if(JSON.stringify(j)!==JSON.stringify(places)){places=j;if(view==="map"&&lmap)drawPlaces()}}catch(e){if(e)$("status").textContent="Couldn’t load: "+e.message}}
 async function loadBucket(){try{bucket=await api("GET","/api/bucket");if(view==="bucket")render()}catch(e){if(e)$("status").textContent="Couldn’t load: "+e.message}}
 const tm=t=>{const[h,m]=t.split(":");return new Date(2000,0,1,+h,+m).toLocaleTimeString("en-AU",{hour:"numeric",minute:"2-digit"})};
 const evs=s=>events.filter(e=>e.date<=s&&s<=(e.end_date||e.date)).sort((a,b)=>(a.time||"").localeCompare(b.time||"")||a.id-b.id);
@@ -135,7 +162,7 @@ function weekHTML(ws,cm){
      return `<div class="d${d.getMonth()!==cm?" o":""}${s===todayIso?" t":""}${HOL[s]?" h":""}" data-d="${s}" style="grid-column:${i+1};grid-row:1/${lanes.length+2}"><em>${d.getDate()}</em></div>`}).join("")
    +segs.map(g=>`<div class="br ${kc(g.ev)}${g.cs?" cs":""}${g.ce?" ce":""}" data-id="${g.ev.id}" style="grid-column:${g.s+1}/${g.e+2};grid-row:${g.lane+2}">${esc(g.ev.title)}</div>`).join("")+"</div>"}
 function render(){
-  $("ttl").className="mo"+(view==="week"?" sm":"");
+  $("ttl").className="mo";
   $("tip").style.display="none";
   document.querySelectorAll("[data-v]").forEach(b=>b.classList.toggle("on",b.dataset.v===view));
   let h="",a,b;
@@ -151,11 +178,6 @@ function render(){
     const all=[...mi,...Object.keys(HOL).filter(d=>d>=ms&&d<=me).map(d=>({k:d,h:HOL[d]}))].sort((x,y)=>x.k.localeCompare(y.k)||(!!y.h-!!x.h)||((x.e&&y.e)?(x.e.time||"").localeCompare(y.e.time||""):0)||((x.e?x.e.id:0)-(y.e?y.e.id:0)));
     h+=head(MN[m]+" items",count(mi.length),todayIso>=ms&&todayIso<=me?todayIso:ms);
     h+='<div class="stack">'+all.map(x=>x.e?card(x.e):`<div class="ev" style="background:var(--seg);cursor:default"><i class="ld" style="background:var(--hol)"></i><div class="et"><b>${x.h}</b><small>${fmt(x.k)} · Public holiday</small></div></div>`).join("")+(!mi.length?'<p class="em">Nothing this month yet. Tap + to add something.</p>':"")+"</div>";
-  }else if(view==="week"){
-    const st=weekStart(cur),en=addDays(st,6);a=st;b=en;
-    $("ttl").textContent=st.getDate()+" "+MS[st.getMonth()]+" – "+en.getDate()+" "+MS[en.getMonth()];
-    h='<div class="stack">'+[...Array(7)].map((_,i)=>{const d=addDays(st,i),s=iso(d),l=evs(s);
-      return `<div class="wr${s===todayIso?" tn":""}" data-add="${s}"><div class="wl" data-day="${s}">${DN[i]}<span>${d.getDate()}</span>${HOL[s]?`<small>${HOL[s]}</small>`:""}</div><div class="wc">${l.map(e=>card(e)).join("")}</div></div>`}).join("")+"</div>";
   }else if(view==="budget"){
     $("ttl").textContent="Budget";a=b=cur;h=budgetHTML();
   }else if(view==="bucket"){
@@ -166,15 +188,18 @@ function render(){
     h=`<div class="sh"><div><b>Things we want to do</b><small>${count(open.length)}${dn.length?" · "+dn.length+" done":""}</small></div><button class="rb pl" data-badd="1" aria-label="Add">+</button></div>`;
     h+='<div class="stack">'+open.map(bcard).join("")+(!open.length?'<p class="em">Nothing yet. Tap + to add the first one.</p>':"")+"</div>";
     if(dn.length)h+='<div class="gl">Done</div><div class="stack">'+dn.map(bcard).join("")+"</div>";
+  }else if(view==="map"){
+    $("ttl").textContent="Places";a=b=cur;
+    h=`<div class="sh"><div><b>Where we’ve been</b><small>${count(places.length)}</small></div><button class="rb pl" data-padd="1" aria-label="Add place">+</button></div><div class="mapwrap"><div id="map"></div></div>`;
   }
-  $("view").innerHTML=h;$("view").className=anim;anim="";if(view==="budget")bindBudget();
-  const fixed=view==="budget"||view==="bucket";
+  $("view").innerHTML=h;$("view").className=anim;anim="";if(view==="budget")bindBudget();if(view==="map")initMap();
+  const fixed=view==="budget"||view==="bucket"||view==="map";
   $("prev").disabled=fixed||iso(a)<=MIN;$("next").disabled=fixed||iso(b)>=MAX;
 }
-function nav(n){anim=n>0?"in-r":"in-l";cur=clamp(view==="month"?new Date(cur.getFullYear(),cur.getMonth()+n,1):addDays(cur,7*n));if(view==="month"){const t=new Date();sel=(cur.getMonth()===t.getMonth()&&cur.getFullYear()===t.getFullYear())?todayIso:iso(cur)}render()}
+function nav(n){anim=n>0?"in-r":"in-l";cur=clamp(new Date(cur.getFullYear(),cur.getMonth()+n,1));const t=new Date();sel=(cur.getMonth()===t.getMonth()&&cur.getFullYear()===t.getFullYear())?todayIso:iso(cur);render()}
 $("prev").onclick=()=>nav(-1);$("next").onclick=()=>nav(1);
 $("today").onclick=()=>{cur=clamp(new Date());sel=iso(cur);dayD=cur;render()};
-document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{view=b.dataset.v;if(view==="budget")bsync();if(view==="bucket")loadBucket();render()});
+document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{view=b.dataset.v;if(view==="budget")bsync();if(view==="bucket")loadBucket();if(view==="map")loadPlaces();render()});
 function openDlg(id,date){editId=id;const e=events.find(x=>String(x.id)===String(id))||{};$("tip").style.display="none";
   $("dt").textContent=id?"Edit item":"Add item";$("f-title").value=e.title||"";$("f-date").value=e.date||date||sel;
   $("f-end").value=e.end_date||"";$("f-time").value=e.time||"";$("f-cat").value=e.cat||"Other";$("f-notes").value=e.notes||"";
@@ -191,6 +216,9 @@ $("pv").addEventListener("click",e=>{if(e.target===$("pv"))$("pv").close()});
 $("view").onclick=e=>{
   if(dragged){dragged=false;if(performance.now()-dragEndT<600)return}
   if(e.target.closest("[data-drag]"))return;
+  const pa=e.target.closest("[data-padd]");if(pa)return openPdlg(null);
+  const pe2=e.target.closest("[data-pedit]");if(pe2)return openPdlg(pe2.dataset.pedit);
+  const pf=e.target.closest("[data-photo]");if(pf){$("pv-img").src="/api/photos/"+pf.dataset.photo;$("photodlg").showModal();return}
   const tk=e.target.closest("[data-tick]");if(tk)return tickBucket(tk.dataset.tick);
   const bk=e.target.closest("[data-bid]");if(bk)return openBdlg(bk.dataset.bid);
   const ba=e.target.closest("[data-badd]");if(ba)return openBdlg(null);
@@ -208,7 +236,7 @@ $("del").onclick=async()=>{if(!confirm("Delete this item?"))return;$("dlg").clos
   try{await api("DELETE","/api/events/"+editId);await load()}catch(e){if(e)$("status").textContent="Couldn’t delete: "+e.message}};
 let tx=0,ty=0;
 $("view").addEventListener("touchstart",e=>{const t=e.touches[0];tx=t.clientX;ty=t.clientY},{passive:true});
-$("view").addEventListener("touchend",e=>{if(view==="budget"||view==="bucket")return;const t=e.changedTouches[0],dx=t.clientX-tx,dy=t.clientY-ty;if(Math.abs(dx)>60&&Math.abs(dx)>1.5*Math.abs(dy))nav(dx<0?1:-1)},{passive:true});
+$("view").addEventListener("touchend",e=>{if(view==="budget"||view==="bucket"||view==="map")return;const t=e.changedTouches[0],dx=t.clientX-tx,dy=t.clientY-ty;if(Math.abs(dx)>60&&Math.abs(dx)>1.5*Math.abs(dy))nav(dx<0?1:-1)},{passive:true});
 const tip=$("tip");
 function tipHTML(e){return `<b>${esc(e.title)}</b><br>${e.time?tm(e.time)+" · ":""}${range(e)}<br>${esc(e.cat)}${NAMES.includes(e.created_by)?" · "+e.created_by:""}${e.notes?`<div style="margin-top:4px;white-space:pre-wrap">${esc(e.notes)}</div>`:""}`}
 function place(x,y){const w=tip.offsetWidth,h=tip.offsetHeight;let l=x+14,t=y+16;if(l+w>innerWidth-8)l=x-w-14;if(t+h>innerHeight-8)t=y-h-14;tip.style.left=Math.max(8,l)+"px";tip.style.top=Math.max(8,t)+"px"}
@@ -218,7 +246,76 @@ if(matchMedia("(hover:hover)").matches){
   $("view").addEventListener("mousemove",e=>{if(tip.style.display==="block")place(e.clientX,e.clientY)});
   $("view").addEventListener("mouseleave",()=>tip.style.display="none");
 }
-setInterval(()=>{if(!$("dlg").open&&!$("pv").open&&!$("bdlg").open&&!document.hidden&&!drag){load();bsync();if(view==="bucket")loadBucket()}},20000);
+setInterval(()=>{if(!$("dlg").open&&!$("pv").open&&!$("bdlg").open&&!$("pdlg").open&&!document.hidden&&!drag){load();bsync();if(view==="bucket")loadBucket();if(view==="map")loadPlaces()}},20000);
+
+// ---------- Places map ----------
+function initMap(){
+  if(!window.L){$("status").textContent="The map couldn’t load. Check the connection and reopen the tab.";return}
+  if(lmap){try{lmap.remove()}catch(_){}lmap=null}
+  lmap=L.map("map");
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(lmap);
+  drawPlaces();
+  if(mview)lmap.setView(mview.c,mview.z);
+  else{const pts=places.map(p=>[p.lat,p.lon]);
+    if(pts.length)lmap.fitBounds(pts,{padding:[40,40],maxZoom:10});else lmap.setView([-28,134],4)}
+  lmap.on("moveend",()=>{mview={c:lmap.getCenter(),z:lmap.getZoom()}});
+}
+function popupHTML(p){const by=NAMES.includes(p.created_by)?p.created_by:"";
+  return `<div class="pp"><b>${esc(p.title||p.location)}</b><br>${p.title&&p.location?esc(p.location)+"<br>":""}<small>${p.date?full(p.date):""}${p.date&&by?" · ":""}${by}</small>${p.notes?`<div style="margin-top:4px;white-space:pre-wrap">${esc(p.notes)}</div>`:""}${(p.photos||[]).length?`<div class="ph">${p.photos.map(i=>`<img src="/api/photos/${i}" data-photo="${i}" loading="lazy" alt="">`).join("")}</div>`:""}<button class="bt" data-pedit="${p.id}" style="margin-top:8px;height:34px">Edit</button></div>`}
+function drawPlaces(){if(!lmap)return;
+  if(playerG){try{playerG.remove()}catch(_){}}
+  playerG=L.layerGroup(places.map(p=>
+    L.circleMarker([p.lat,p.lon],{radius:9,fillColor:"#b5654a",fillOpacity:.95,color:"#fff",weight:2})
+      .bindPopup(popupHTML(p),{maxWidth:280})
+  )).addTo(lmap)}
+async function geocode(q){
+  const r=await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=en&q="+encodeURIComponent(q));
+  if(!r.ok)throw new Error("The place search didn’t respond");
+  return (await r.json())[0]}
+function shrink(file){return new Promise((res,rej)=>{const img=new Image();
+  img.onload=()=>{const m=1600,s=Math.min(1,m/Math.max(img.width,img.height));
+    const c=document.createElement("canvas");c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);
+    c.getContext("2d").drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(img.src);res(c.toDataURL("image/jpeg",.82))};
+  img.onerror=rej;img.src=URL.createObjectURL(file)})}
+function renderThumbs(p){$("p-thumbs").innerHTML=(p.photos||[]).map(i=>`<span><img src="/api/photos/${i}" alt=""><button data-delphoto="${i}" aria-label="Remove photo">✕</button></span>`).join("")}
+function openPdlg(id){pEditId=id;const p=places.find(x=>String(x.id)===String(id))||{};
+  $("pdt").textContent=id?"Edit place":"Add a place";
+  $("p-q").value=p.location||"";$("p-q").dataset.orig=p.location||"";
+  $("p-title").value=p.title||"";$("p-date").value=p.date||todayIso;$("p-notes").value=p.notes||"";
+  $("p-files").value="";renderThumbs(p);
+  let last="";try{last=localStorage.getItem("by")||""}catch(_){}
+  $("p-by").value=id?(NAMES.includes(p.created_by)?p.created_by:""):last;
+  $("pdel").style.display=id?"":"none";$("pdlg").showModal()}
+$("pcancel").onclick=()=>$("pdlg").close();
+$("photox").onclick=()=>$("photodlg").close();
+$("p-thumbs").onclick=async e=>{const b=e.target.closest("[data-delphoto]");if(!b)return;
+  if(!confirm("Remove this photo?"))return;
+  try{await api("DELETE","/api/photos/"+b.dataset.delphoto);await loadPlaces();
+    renderThumbs(places.find(x=>String(x.id)===String(pEditId))||{})}catch(e){if(e)alert("Couldn’t remove it: "+e.message)}};
+$("pok").onclick=async()=>{const q=$("p-q").value.trim();if(!q){alert("Type where it was.");return}
+  const by=$("p-by").value;if(!pEditId&&!by){alert("Choose who’s adding this.");return}
+  const btn=$("pok");btn.disabled=true;btn.textContent="Finding it…";
+  try{
+    const data={title:$("p-title").value.trim(),date:$("p-date").value,notes:$("p-notes").value.trim()};
+    if(by)data.created_by=by;
+    if(!pEditId||q!==$("p-q").dataset.orig){
+      const g=await geocode(q);
+      if(!g){alert("Couldn’t find that place. Try adding the state or country.");return}
+      data.lat=+g.lat;data.lon=+g.lon;
+      data.location=g.display_name.split(",").slice(0,3).map(s=>s.trim()).join(", ");
+    }
+    btn.textContent="Saving…";
+    let id=pEditId;
+    if(pEditId)await api("PUT","/api/places/"+pEditId,data);
+    else id=(await api("POST","/api/places",data)).id;
+    for(const f of [...$("p-files").files]){btn.textContent="Adding photo…";
+      const d=await shrink(f);await api("POST","/api/places/"+id+"/photos",{data:d})}
+    $("pdlg").close();await loadPlaces();
+    if(data.lat&&lmap){mview=null;lmap.setView([data.lat,data.lon],Math.max(lmap.getZoom(),6))}
+  }catch(e){if(e)alert("Couldn’t save: "+(e.message||e))}
+  finally{btn.disabled=false;btn.textContent="Save"}};
+$("pdel").onclick=async()=>{if(!confirm("Delete this place and its photos?"))return;$("pdlg").close();
+  try{await api("DELETE","/api/places/"+pEditId);await loadPlaces()}catch(e){if(e)alert("Couldn’t delete it: "+e.message)}};
 
 // ---------- Bucket list ----------
 function openBdlg(id){bEditId=id;const x=bucket.find(b=>String(b.id)===String(id))||{};
@@ -341,5 +438,5 @@ function bindBudget(){
     if(el.type!=="checkbox")el.onblur=()=>{el.value=fin(pget(el.dataset.p))}});
   $("breset").onclick=()=>{if(confirm("Clear all budget numbers for everyone who uses this calendar?")){B=dfl();bsave();render()}};
 }
-render();load();bsync(true);loadBucket();
+render();load();bsync(true);loadBucket();loadPlaces();
 </script></body></html>

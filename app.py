@@ -1,9 +1,11 @@
 """Shared calendar: Flask + SQLite. Set SITE_PASSWORD to require a shared password; leave it unset for open access."""
+import base64
 import hmac
 import json
 import os
 import sqlite3
 import time
+import uuid
 from datetime import date, datetime, timedelta
 from functools import wraps
 from html import escape
@@ -82,6 +84,19 @@ def init_db():
     if "pos" not in haveb:
         conn.execute("ALTER TABLE bucket ADD COLUMN pos INTEGER DEFAULT 0")
         conn.execute("UPDATE bucket SET pos = id")
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS places (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT DEFAULT '', location TEXT DEFAULT '',
+        lat REAL NOT NULL, lon REAL NOT NULL,
+        date TEXT DEFAULT '', notes TEXT DEFAULT '',
+        created_by TEXT DEFAULT '', updated_at TEXT DEFAULT '')"""
+    )
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS photos (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        place_id INTEGER NOT NULL, file TEXT NOT NULL, updated_at TEXT DEFAULT '')"""
+    )
     conn.commit()
     conn.close()
 
@@ -303,6 +318,152 @@ def update_bucket(bid):
 def delete_bucket(bid):
     db().execute("DELETE FROM bucket WHERE id=?", (bid,))
     db().commit()
+    return jsonify(ok=True)
+
+
+PHOTOS_DIR = os.path.join(os.path.dirname(DB_PATH), "photos")
+
+
+def clean_place(data, partial):
+    out = {}
+    if not isinstance(data, dict):
+        return None
+    if "lat" in data or "lon" in data or not partial:
+        try:
+            lat, lon = float(data.get("lat")), float(data.get("lon"))
+        except (TypeError, ValueError):
+            return None
+        if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            return None
+        out["lat"], out["lon"] = lat, lon
+    for k, lim in (("title", 150), ("location", 150), ("notes", 2000)):
+        if k in data or not partial:
+            out[k] = str(data.get(k, "")).strip()[:lim]
+    if "date" in data or not partial:
+        d = str(data.get("date", "")).strip()
+        if d:
+            try:
+                date.fromisoformat(d)
+            except ValueError:
+                return None
+        out["date"] = d
+    return out
+
+
+@app.get("/api/places")
+@login_required
+def list_places():
+    rows = db().execute("SELECT * FROM places ORDER BY date DESC, id DESC").fetchall()
+    ph = {}
+    for r in db().execute("SELECT id, place_id FROM photos ORDER BY id"):
+        ph.setdefault(r["place_id"], []).append(r["id"])
+    out = []
+    for r in rows:
+        d = dict(r)
+        d["photos"] = ph.get(r["id"], [])
+        out.append(d)
+    return jsonify(out)
+
+
+@app.post("/api/places")
+@login_required
+def create_place():
+    data = request.get_json(silent=True)
+    v = clean_place(data, partial=False)
+    if v is None:
+        return jsonify(error="A found place and a valid date are required"), 400
+    if data.get("created_by") not in NAMES:
+        return jsonify(error="Choose who is adding this"), 400
+    if not (v["title"] or v["location"]):
+        return jsonify(error="Give it a place or a name"), 400
+    cur = db().execute(
+        "INSERT INTO places (title,location,lat,lon,date,notes,created_by,updated_at) VALUES (?,?,?,?,?,?,?,?)",
+        (v["title"], v["location"], v["lat"], v["lon"], v["date"], v["notes"],
+         data["created_by"], datetime.utcnow().isoformat()))
+    db().commit()
+    return jsonify(id=cur.lastrowid), 201
+
+
+@app.put("/api/places/<int:pid>")
+@login_required
+def update_place(pid):
+    data = request.get_json(silent=True)
+    v = clean_place(data, partial=True)
+    if v is None:
+        return jsonify(error="Bad place data"), 400
+    if data.get("created_by") in NAMES:
+        v["created_by"] = data["created_by"]
+    if not v:
+        return jsonify(error="Nothing to change"), 400
+    v["updated_at"] = datetime.utcnow().isoformat()
+    cur = db().execute(
+        "UPDATE places SET " + ", ".join(k + "=?" for k in v) + " WHERE id=?",
+        list(v.values()) + [pid])
+    db().commit()
+    return (jsonify(ok=True) if cur.rowcount else (jsonify(error="Not found"), 404))
+
+
+@app.delete("/api/places/<int:pid>")
+@login_required
+def delete_place(pid):
+    for r in db().execute("SELECT file FROM photos WHERE place_id=?", (pid,)):
+        try:
+            os.remove(os.path.join(PHOTOS_DIR, r["file"]))
+        except OSError:
+            pass
+    db().execute("DELETE FROM photos WHERE place_id=?", (pid,))
+    db().execute("DELETE FROM places WHERE id=?", (pid,))
+    db().commit()
+    return jsonify(ok=True)
+
+
+@app.post("/api/places/<int:pid>/photos")
+@login_required
+def add_photo(pid):
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not str(data.get("data", "")).startswith("data:image/"):
+        return jsonify(error="Bad photo"), 400
+    if not db().execute("SELECT 1 FROM places WHERE id=?", (pid,)).fetchone():
+        return jsonify(error="Not found"), 404
+    try:
+        raw = base64.b64decode(str(data["data"]).split(",", 1)[1])
+    except (IndexError, ValueError):
+        return jsonify(error="Bad photo"), 400
+    if len(raw) > 4_000_000:
+        return jsonify(error="Photo too large"), 400
+    if not (raw[:2] == b"\xff\xd8" or raw[:8] == b"\x89PNG\r\n\x1a\n"):
+        return jsonify(error="Only JPEG or PNG photos"), 400
+    os.makedirs(PHOTOS_DIR, exist_ok=True)
+    name = uuid.uuid4().hex + (".png" if raw[:1] == b"\x89" else ".jpg")
+    with open(os.path.join(PHOTOS_DIR, name), "wb") as f:
+        f.write(raw)
+    cur = db().execute(
+        "INSERT INTO photos (place_id,file,updated_at) VALUES (?,?,?)",
+        (pid, name, datetime.utcnow().isoformat()))
+    db().commit()
+    return jsonify(id=cur.lastrowid), 201
+
+
+@app.get("/api/photos/<int:fid>")
+@login_required
+def get_photo(fid):
+    r = db().execute("SELECT file FROM photos WHERE id=?", (fid,)).fetchone()
+    if not r:
+        abort(404)
+    return send_from_directory(PHOTOS_DIR, r["file"], max_age=86400)
+
+
+@app.delete("/api/photos/<int:fid>")
+@login_required
+def delete_photo(fid):
+    r = db().execute("SELECT file FROM photos WHERE id=?", (fid,)).fetchone()
+    if r:
+        try:
+            os.remove(os.path.join(PHOTOS_DIR, r["file"]))
+        except OSError:
+            pass
+        db().execute("DELETE FROM photos WHERE id=?", (fid,))
+        db().commit()
     return jsonify(ok=True)
 
 
