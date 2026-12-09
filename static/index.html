@@ -111,7 +111,7 @@ label{display:block;font:500 12px Inter,system-ui;color:var(--mute);margin-top:1
 <label>Added by<select id="p-by"></select></label>
 <div class="fb"><button class="bt" id="pdel" style="display:none">Delete</button><span class="sp"></span><button class="bt" id="pcancel">Cancel</button><button class="bt pri" id="pok">Save</button></div>
 </div></dialog>
-<dialog id="photodlg"><img id="pv-img" alt="Photo"><div class="fb"><span class="sp"></span><button class="bt" id="photox">Close</button></div></dialog>
+<dialog id="photodlg"><img id="pv-img" alt="Photo"><div class="fb"><button class="bt" id="pv-prev" aria-label="Previous photo">‹</button><span class="sp" id="pv-n" style="align-self:center;text-align:center;color:var(--mute);font-size:13px"></span><button class="bt" id="pv-next" aria-label="Next photo">›</button><button class="bt" id="photox">Close</button></div></dialog>
 </main>
 <script>
 const CATS=["Travel","Appointment","Visitors","Holidays","Work","Other"],NAMES=["Kimmy","Hugh","Gwyn"],PICK=["Kimmy","Hugh"];
@@ -218,7 +218,10 @@ $("view").onclick=e=>{
   if(e.target.closest("[data-drag]"))return;
   const pa=e.target.closest("[data-padd]");if(pa)return openPdlg(null);
   const pe2=e.target.closest("[data-pedit]");if(pe2)return openPdlg(pe2.dataset.pedit);
-  const pf=e.target.closest("[data-photo]");if(pf){$("pv-img").src="/api/photos/"+pf.dataset.photo;$("photodlg").showModal();return}
+  const pm=e.target.closest("[data-pmove]");if(pm)return startMove(pm.dataset.pmove);
+  const pf=e.target.closest("[data-photo]");if(pf){const id=+pf.dataset.photo;
+    const pl=places.find(p=>(p.photos||[]).includes(id));
+    showPhoto(pl?pl.photos:[id],pl?pl.photos.indexOf(id):0);return}
   const tk=e.target.closest("[data-tick]");if(tk)return tickBucket(tk.dataset.tick);
   const bk=e.target.closest("[data-bid]");if(bk)return openBdlg(bk.dataset.bid);
   const ba=e.target.closest("[data-badd]");if(ba)return openBdlg(null);
@@ -261,7 +264,7 @@ function initMap(){
   lmap.on("moveend",()=>{mview={c:lmap.getCenter(),z:lmap.getZoom()}});
 }
 function popupHTML(p){const by=NAMES.includes(p.created_by)?p.created_by:"";
-  return `<div class="pp"><b>${esc(p.title||p.location)}</b><br>${p.title&&p.location?esc(p.location)+"<br>":""}<small>${p.date?full(p.date):""}${p.date&&by?" · ":""}${by}</small>${p.notes?`<div style="margin-top:4px;white-space:pre-wrap">${esc(p.notes)}</div>`:""}${(p.photos||[]).length?`<div class="ph">${p.photos.map(i=>`<img src="/api/photos/${i}" data-photo="${i}" loading="lazy" alt="">`).join("")}</div>`:""}<button class="bt" data-pedit="${p.id}" style="margin-top:8px;height:34px">Edit</button></div>`}
+  return `<div class="pp"><b>${esc(p.title||p.location)}</b><br>${p.title&&p.location?esc(p.location)+"<br>":""}<small>${p.date?full(p.date):""}${p.date&&by?" · ":""}${by}</small>${p.notes?`<div style="margin-top:4px;white-space:pre-wrap">${esc(p.notes)}</div>`:""}${(p.photos||[]).length?`<div class="ph">${p.photos.map(i=>`<img src="/api/photos/${i}" data-photo="${i}" loading="lazy" alt="">`).join("")}</div>`:""}<div style="display:flex;gap:6px;margin-top:8px"><button class="bt" data-pedit="${p.id}" style="height:34px">Edit</button><button class="bt" data-pmove="${p.id}" style="height:34px">Move</button></div></div>`}
 function drawPlaces(){if(!lmap)return;
   if(playerG){try{playerG.remove()}catch(_){}}
   playerG=L.layerGroup(places.map(p=>
@@ -272,6 +275,17 @@ async function geocode(q){
   const r=await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=en&q="+encodeURIComponent(q));
   if(!r.ok)throw new Error("The place search didn’t respond");
   return (await r.json())[0]}
+const shortName=(s,n)=>s.split(",").slice(0,n).map(x=>x.trim()).join(", ");
+async function findPlace(q){
+  let g=await geocode(q);
+  if(g)return{lat:+g.lat,lon:+g.lon,location:shortName(g.display_name,3),approx:false};
+  const words=q.split(/\s+/);
+  for(let i=1;i<words.length;i++){
+    await new Promise(r=>setTimeout(r,1000));
+    g=await geocode(words.slice(i).join(" "));
+    if(g)return{lat:+g.lat,lon:+g.lon,location:q,approx:true,used:shortName(g.display_name,2)};
+  }
+  return null}
 function shrink(file){return new Promise((res,rej)=>{const img=new Image();
   img.onload=()=>{const m=1600,s=Math.min(1,m/Math.max(img.width,img.height));
     const c=document.createElement("canvas");c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);
@@ -288,6 +302,17 @@ function openPdlg(id){pEditId=id;const p=places.find(x=>String(x.id)===String(id
   $("pdel").style.display=id?"":"none";$("pdlg").showModal()}
 $("pcancel").onclick=()=>$("pdlg").close();
 $("photox").onclick=()=>$("photodlg").close();
+let pvList=[],pvIdx=0,pvX=0;
+function showPhoto(list,idx){pvList=list;pvIdx=idx;
+  $("pv-img").src="/api/photos/"+list[idx];
+  $("pv-n").textContent=list.length>1?(idx+1)+" / "+list.length:"";
+  $("pv-prev").style.display=$("pv-next").style.display=list.length>1?"":"none";
+  if(!$("photodlg").open)$("photodlg").showModal()}
+const pvStep=n=>{if(pvList.length>1)showPhoto(pvList,(pvIdx+n+pvList.length)%pvList.length)};
+$("pv-prev").onclick=()=>pvStep(-1);$("pv-next").onclick=()=>pvStep(1);
+$("photodlg").addEventListener("touchstart",e=>pvX=e.touches[0].clientX,{passive:true});
+$("photodlg").addEventListener("touchend",e=>{const dx=e.changedTouches[0].clientX-pvX;
+  if(Math.abs(dx)>50)pvStep(dx<0?1:-1)},{passive:true});
 $("p-thumbs").onclick=async e=>{const b=e.target.closest("[data-delphoto]");if(!b)return;
   if(!confirm("Remove this photo?"))return;
   try{await api("DELETE","/api/photos/"+b.dataset.delphoto);await loadPlaces();
@@ -298,11 +323,11 @@ $("pok").onclick=async()=>{const q=$("p-q").value.trim();if(!q){alert("Type wher
   try{
     const data={title:$("p-title").value.trim(),date:$("p-date").value,notes:$("p-notes").value.trim()};
     if(by)data.created_by=by;
+    let fp=null;
     if(!pEditId||q!==$("p-q").dataset.orig){
-      const g=await geocode(q);
-      if(!g){alert("Couldn’t find that place. Try adding the state or country.");return}
-      data.lat=+g.lat;data.lon=+g.lon;
-      data.location=g.display_name.split(",").slice(0,3).map(s=>s.trim()).join(", ");
+      fp=await findPlace(q);
+      if(!fp){alert("Couldn’t find that place, even roughly. Try adding the town, state or country.");return}
+      data.lat=fp.lat;data.lon=fp.lon;data.location=fp.location;
     }
     btn.textContent="Saving…";
     let id=pEditId;
@@ -312,8 +337,13 @@ $("pok").onclick=async()=>{const q=$("p-q").value.trim();if(!q){alert("Type wher
       const d=await shrink(f);await api("POST","/api/places/"+id+"/photos",{data:d})}
     $("pdlg").close();await loadPlaces();
     if(data.lat&&lmap){mview=null;lmap.setView([data.lat,data.lon],Math.max(lmap.getZoom(),6))}
+    if(fp&&fp.approx)alert(`Couldn’t find “${q}” exactly, so the dot is at ${fp.used}. To fine-tune: tap the dot, tap Move, then tap the exact spot.`);
   }catch(e){if(e)alert("Couldn’t save: "+(e.message||e))}
   finally{btn.disabled=false;btn.textContent="Save"}};
+function startMove(id){if(!lmap)return;lmap.closePopup();
+  $("status").textContent="Now tap the map at the exact spot.";
+  lmap.once("click",async ev=>{$("status").textContent="";
+    try{await api("PUT","/api/places/"+id,{lat:ev.latlng.lat,lon:ev.latlng.lng});await loadPlaces()}catch(e){if(e)alert("Couldn’t move it: "+e.message)}})}
 $("pdel").onclick=async()=>{if(!confirm("Delete this place and its photos?"))return;$("pdlg").close();
   try{await api("DELETE","/api/places/"+pEditId);await loadPlaces()}catch(e){if(e)alert("Couldn’t delete it: "+e.message)}};
 
